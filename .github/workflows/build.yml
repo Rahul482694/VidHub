@@ -143,6 +143,10 @@ jobs:
             echo "Install the release APK with \`adb install -r VidHub-$GITHUB_REF_NAME.apk\`, or open it on the phone."
             echo "The debug APK is only for testing; it installs as a separate, debug-signed build."
           } > notes.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; nothing to do."
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" \
             "VidHub-$GITHUB_REF_NAME.apk" \
             "VidHub-$GITHUB_REF_NAME-debug.apk" \
