@@ -50,6 +50,18 @@ jobs:
           ls -l app/build/outputs/apk/release app/build/outputs/apk/debug
           sha256sum app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk
 
+      - name: Check every Media3 artifact resolved to 1.11.1
+        run: |
+          set -euo pipefail
+          ./gradlew -q --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > deps.txt
+          grep -oE "androidx\.media3:media3-[a-z0-9-]+:[0-9][^ ]*" deps.txt \
+            | sed -E 's/.*(androidx\.media3:media3-[a-z0-9-]+):([0-9][^ ]*)/\1 \2/' \
+            | sort -u | tee media3-versions.txt
+          if grep -vE " 1\.11\.1$" media3-versions.txt | grep -q .; then
+            echo "::error::A Media3 artifact resolved to a version other than 1.11.1"
+            exit 1
+          fi
+
       - name: Verify the release APK is signed
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)

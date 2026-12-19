@@ -77,7 +77,10 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.0")
     ksp("androidx.room:room-compiler:2.8.0")
 
-    // Player
+    // Player. Every Media3 artifact is pinned to the same version (see the
+    // resolution strategy at the bottom of this file) so nothing upgrades a piece of it.
+    implementation("androidx.media3:media3-common:1.11.1")
+    implementation("androidx.media3:media3-datasource:1.11.1")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
@@ -93,4 +96,22 @@ dependencies {
     // Subtitle downloads (OpenSubtitles REST API)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+}
+
+// One Media3 version for the whole app: transitive dependencies (NextLib included)
+// can never pull in a different media3-* build.
+configurations.configureEach {
+    resolutionStrategy {
+        force(
+            "androidx.media3:media3-common:1.11.1",
+            "androidx.media3:media3-datasource:1.11.1",
+            "androidx.media3:media3-decoder:1.11.1",
+            "androidx.media3:media3-exoplayer:1.11.1",
+            "androidx.media3:media3-exoplayer-dash:1.11.1",
+            "androidx.media3:media3-exoplayer-hls:1.11.1",
+            "androidx.media3:media3-extractor:1.11.1",
+            "androidx.media3:media3-container:1.11.1",
+            "androidx.media3:media3-ui:1.11.1"
+        )
+    }
 }
