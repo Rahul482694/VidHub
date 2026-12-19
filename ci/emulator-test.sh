@@ -20,7 +20,9 @@ adb shell wm dismiss-keyguard >/dev/null 2>&1
 sleep 10
 
 echo "== install"
-adb install -r "$APK" 2>&1 | tee "$OUT/install.txt"
+echo "APK: $APK  package: $PKG" | tee "$OUT/install.txt"
+adb install -r "$APK" 2>&1 | tee -a "$OUT/install.txt"
+adb shell pm list packages | grep vidhub | tee -a "$OUT/install.txt"
 
 echo "== sample video into the emulator's Movies folder"
 adb push ci/vidhub-sample.mp4 /sdcard/Movies/VidHub_sample.mp4 2>&1 | tee "$OUT/push.txt"
@@ -51,7 +53,7 @@ adb shell dumpsys package "$PKG" 2>/dev/null | grep -E "READ_MEDIA_VIDEO|READ_EX
 
 echo "== launch"
 adb logcat -c
-adb shell am start -W -n "$PKG/.MainActivity" 2>&1 | tee "$OUT/launch.txt"
+adb shell am start -W -n "$PKG/com.rahul.vidhub.MainActivity" 2>&1 | tee "$OUT/launch.txt"
 sleep 18
 
 echo "== state"
@@ -73,7 +75,7 @@ sleep 8
 adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity" | head -2 | tee -a "$OUT/player-activity.txt"
 if ! grep -q "PlayerActivity" "$OUT/player-activity.txt" && [ -n "$ID" ]; then
   echo "tap did not open the player, starting PlayerActivity directly"
-  adb shell am start -W -n "$PKG/.player.PlayerActivity" \
+  adb shell am start -W -n "com.rahul.vidhub/.player.PlayerActivity" \
     -d "content://media/external/video/media/$ID" -t video/mp4 2>&1 | tee -a "$OUT/player-activity.txt"
   sleep 12
   adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity" | head -2 | tee -a "$OUT/player-activity.txt"
