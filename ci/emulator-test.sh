@@ -63,6 +63,29 @@ adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 
 adb exec-out screencap -p > "$OUT/library.png"
 ls -l "$OUT/library.png"
 
+echo "== open the player on that video"
+ID=$(adb shell content query --uri content://media/external/video/media --projection _id 2>/dev/null | sed -nE 's/.*_id=([0-9]+).*/\1/p' | head -1)
+echo "media id: $ID" | tee "$OUT/player-activity.txt"
+# Tap the card first; if that misses, open the video through the app's VIEW intent.
+adb shell input tap 187 510 >/dev/null 2>&1
+sleep 8
+adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity" | head -2 | tee -a "$OUT/player-activity.txt"
+if ! grep -q "PlayerActivity" "$OUT/player-activity.txt" && [ -n "$ID" ]; then
+  echo "tap did not open the player, using the VIEW intent"
+  adb shell am start -W -a android.intent.action.VIEW \
+    -d "content://media/external/video/media/$ID" -t video/mp4 2>&1 | tee -a "$OUT/player-activity.txt"
+  sleep 10
+  adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity" | head -2 | tee -a "$OUT/player-activity.txt"
+fi
+adb exec-out screencap -p > "$OUT/player.png"
+ls -l "$OUT/player.png"
+adb logcat -d > "$OUT/logcat-player.txt"
+grep -iE "ffmpeg|nextlib|ExoPlayer|MediaCodec" "$OUT/logcat-player.txt" | tail -15 | tee "$OUT/decoder-log.txt"
+if grep -qE "FATAL EXCEPTION" "$OUT/logcat-player.txt"; then
+  echo "CRASH: the player died"
+  exit 1
+fi
+
 echo "== log"
 adb logcat -d > "$OUT/logcat.txt"
 grep -E "AndroidRuntime|FATAL|$PKG" "$OUT/logcat.txt" | tail -40 | tee "$OUT/app-log-tail.txt"
