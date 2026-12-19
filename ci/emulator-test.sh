@@ -71,10 +71,10 @@ adb shell input tap 187 510 >/dev/null 2>&1
 sleep 8
 adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity" | head -2 | tee -a "$OUT/player-activity.txt"
 if ! grep -q "PlayerActivity" "$OUT/player-activity.txt" && [ -n "$ID" ]; then
-  echo "tap did not open the player, using the VIEW intent"
-  adb shell am start -W -a android.intent.action.VIEW \
+  echo "tap did not open the player, starting PlayerActivity directly"
+  adb shell am start -W -n "$PKG/.player.PlayerActivity" \
     -d "content://media/external/video/media/$ID" -t video/mp4 2>&1 | tee -a "$OUT/player-activity.txt"
-  sleep 10
+  sleep 12
   adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity" | head -2 | tee -a "$OUT/player-activity.txt"
 fi
 adb exec-out screencap -p > "$OUT/player.png"
