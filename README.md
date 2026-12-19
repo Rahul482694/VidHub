@@ -12,6 +12,7 @@ Material 3 video player for Android. Kotlin, Jetpack Compose, Media3 (ExoPlayer)
 - Gestures: tap to show controls, double-tap to seek 10 s, drag left side for brightness, right side for volume
 - Audio track and subtitle track selection, playback speed, fit/crop/stretch, rotate
 - Subtitle downloader (OpenSubtitles.com), plus load a subtitle file from the device
+- Software (FFmpeg) decoders after the hardware ones, so AC3, EAC3, DTS and TrueHD audio in MKVs plays
 
 ## Build
 1. Open the folder in Android Studio (Otter or newer) and let it sync.
@@ -30,6 +31,10 @@ Material 3 video player for Android. Kotlin, Jetpack Compose, Media3 (ExoPlayer)
 - **release** - on a `v*` tag, publishes the signed APK (and the debug APK) as a GitHub release.
 
 Without the signing secrets the release APK is built unsigned; nothing else changes.
+
+## Third-party
+- [NextLib](https://github.com/anilbeesetti/nextlib) `nextlib-media3ext` (GPL-3.0) for the FFmpeg
+  decoders and extractors used through Media3.
 
 ## Subtitles setup
 Create a free account at opensubtitles.com, add an API consumer in your profile to get an API key,

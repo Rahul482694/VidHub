@@ -87,6 +87,9 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-compose:3.2.0")
     implementation("io.coil-kt.coil3:coil-video:3.2.0")
 
+    // FFmpeg software decoders for audio/codecs the device has no hardware decoder for
+    implementation("io.github.anilbeesetti:nextlib-media3ext:1.11.1-0.19.0")
+
     // Subtitle downloads (OpenSubtitles REST API)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")

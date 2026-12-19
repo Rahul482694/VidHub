@@ -96,6 +96,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
@@ -110,6 +111,7 @@ import com.rahul.vidhub.subs.subtitleMime
 import com.rahul.vidhub.ui.displayNameFor
 import com.rahul.vidhub.ui.formatDuration
 import com.rahul.vidhub.ui.isWebUrl
+import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -180,6 +182,12 @@ fun PlayerScreen(
 
     val exo = remember {
         ExoPlayer.Builder(context)
+            // Software (FFmpeg) decoders come after the hardware ones, so AC3, EAC3, DTS
+            // and TrueHD audio in MKV files plays instead of going silent.
+            .setRenderersFactory(
+                NextRenderersFactory(context)
+                    .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            )
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .setHandleAudioBecomingNoisy(true)
