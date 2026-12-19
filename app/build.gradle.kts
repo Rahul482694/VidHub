@@ -19,8 +19,8 @@ android {
         applicationId = "com.rahul.vidhub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     signingConfigs {
@@ -35,8 +35,21 @@ android {
     }
 
     buildTypes {
+        debug {
+            // A separate package so a debug build can never clash with the release
+            // app already installed on a phone.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            }
+        }
         release {
             isMinifyEnabled = false
+            // Phones only: dropping x86/x86_64 keeps the download around 30 MB.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             if (keystorePath != null) {
                 signingConfig = signingConfigs.getByName("release")
             }

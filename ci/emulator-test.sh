@@ -3,8 +3,8 @@
 # launches it and keeps a screenshot plus the log as evidence.
 set -uo pipefail
 
-PKG=com.rahul.vidhub
-APK=${APK:-apks/release/app-release.apk}
+PKG=${PKG:-com.rahul.vidhub.debug}
+APK=${APK:-apks/debug/app-debug.apk}
 OUT=${OUT:-emulator-evidence}
 mkdir -p "$OUT"
 
@@ -32,7 +32,7 @@ adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE \
 echo "== wait for the media row"
 for i in $(seq 1 15); do
   adb shell content query --uri content://media/external/video/media \
-    --projection _id:_display_name:is_pending:duration:size:relative_path \
+    --projection _id:_display_name:is_pending:duration:_size:relative_path \
     2>&1 | tee "$OUT/mediastore.txt"
   if grep -q "is_pending=0" "$OUT/mediastore.txt"; then
     echo "row indexed"
@@ -44,7 +44,8 @@ for i in $(seq 1 15); do
 done
 
 echo "== grant media permission so the library loads without a dialog"
-adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO 2>&1 | tee "$OUT/permission.txt"
+adb shell pm grant "$PKG" android.permission.READ_MEDIA_VIDEO 2>&1 | tee "$OUT/permission.txt" || true
+adb shell pm grant "$PKG" android.permission.READ_EXTERNAL_STORAGE 2>&1 | tee -a "$OUT/permission.txt" || true
 adb shell dumpsys package "$PKG" 2>/dev/null | grep -E "READ_MEDIA_VIDEO|READ_EXTERNAL_STORAGE" \
   | head -6 | tee -a "$OUT/permission.txt"
 

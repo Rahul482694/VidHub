@@ -22,12 +22,15 @@ Material 3 video player for Android. Kotlin, Jetpack Compose, Media3 (ExoPlayer)
 ## Releases and CI
 `.github/workflows/build.yml` builds on every push to `main`:
 
-- **build** - `assembleRelease` and `assembleDebug`. The release APK is signed with the keystore
+- **build** - `assembleRelease` and `assembleDebug`. The release APK contains arm64-v8a and
+  armeabi-v7a only (phones, about 30 MB); the debug APK keeps all four ABIs and installs as
+  `com.rahul.vidhub.debug`, so it never clashes with the release app. The release APK is signed with the keystore
   held in the repository secrets (`VIDHUB_KEYSTORE_BASE64`, `VIDHUB_STORE_PASSWORD`,
   `VIDHUB_KEY_ALIAS`, `VIDHUB_KEY_PASSWORD`), so every release updates the same installed app.
-- **emulator** - installs the release APK on an Android 14 (API 34) emulator, puts one sample
-  video in its storage, launches the app, takes a screenshot and fails the run if the app
-  crashes. The screenshot and log are uploaded as the `emulator-evidence` artifact.
+- **emulator** - installs the debug APK (same code, and the only build with x86_64 libs) on an
+  Android 10 (API 29) emulator, puts one sample video in its storage, launches the app, opens the
+  player on that video, takes screenshots and fails the run if the app crashes. The screenshots
+  and logs are uploaded as the `emulator-evidence` artifact.
 - **release** - on a `v*` tag, publishes the signed APK (and the debug APK) as a GitHub release.
 
 Without the signing secrets the release APK is built unsigned; nothing else changes.
