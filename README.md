@@ -40,10 +40,10 @@ Without the signing secrets the release APK is built unsigned; nothing else chan
   decoders and extractors used through Media3.
 
 ## Release naming
-Releases are numbered with plain integers in order: `v3`, `v4`, `v5`. No decimals and no other
-words. `v1.0` and `v1.1` were published before this rule and stay as they are so their download
-links keep working; the next release is `v3`. The app's `versionName` matches the tag and
-`versionCode` goes up by one each time.
+Releases step up by one each time: `v1`, `v1.1`, `v1.2`, `v1.3` and so on, no other words.
+`v1.0` and `v1.1` are already published and stay as they are so their download links keep
+working; the next release is `v1.2`. The app's `versionName` matches the tag and `versionCode`
+goes up by one each time.
 
 ## Subtitles setup
 Create a free account at opensubtitles.com, add an API consumer in your profile to get an API key,
