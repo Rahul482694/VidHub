@@ -75,7 +75,7 @@ sleep 8
 adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity" | head -2 | tee -a "$OUT/player-activity.txt"
 if ! grep -q "PlayerActivity" "$OUT/player-activity.txt" && [ -n "$ID" ]; then
   echo "tap did not open the player, starting PlayerActivity directly"
-  adb shell am start -W -n "com.rahul.vidhub/.player.PlayerActivity" \
+  adb shell am start -W -n "$PKG/com.rahul.vidhub.player.PlayerActivity" \
     -d "content://media/external/video/media/$ID" -t video/mp4 2>&1 | tee -a "$OUT/player-activity.txt"
   sleep 12
   adb shell dumpsys activity activities 2>/dev/null | grep -E "topResumedActivity" | head -2 | tee -a "$OUT/player-activity.txt"
