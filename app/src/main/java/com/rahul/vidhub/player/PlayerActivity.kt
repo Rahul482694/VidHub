@@ -15,12 +15,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.media3.common.util.UnstableApi
 import com.rahul.vidhub.data.Prefs
 import com.rahul.vidhub.data.VideoItem
+import com.rahul.vidhub.ui.UiSettings
 import com.rahul.vidhub.ui.VidHubTheme
 import com.rahul.vidhub.ui.displayNameFor
 
 /**
  * Full-screen player. It wraps its content in the same [VidHubTheme] as the library,
- * using the same saved theme settings, so both screens always look alike.
+ * reading the same saved settings, so both screens always look alike.
  */
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
@@ -33,6 +34,7 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         val name = intent.getStringExtra(EXTRA_TITLE) ?: displayNameFor(this, uri)
+        val fromStart = intent.getBooleanExtra(EXTRA_FROM_START, false)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -45,13 +47,15 @@ class PlayerActivity : ComponentActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         hideSystemBars()
 
-        val prefs = Prefs(this)
+        val settings = UiSettings(Prefs(this))
         setContent {
-            VidHubTheme(themeMode = prefs.themeMode, amoled = prefs.amoled) {
+            VidHubTheme(settings = settings) {
                 PlayerScreen(
                     activity = this@PlayerActivity,
+                    settings = settings,
                     uri = uri,
                     fileName = name,
+                    fromStart = fromStart,
                     onBack = { finish() }
                 )
             }
@@ -78,12 +82,14 @@ class PlayerActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_FROM_START = "from_start"
 
         /** Play a video from the device library. */
-        fun videoIntent(context: Context, item: VideoItem): Intent =
+        fun videoIntent(context: Context, item: VideoItem, fromStart: Boolean = false): Intent =
             Intent(context, PlayerActivity::class.java).apply {
                 data = item.uri
                 putExtra(EXTRA_TITLE, item.fileName)
+                putExtra(EXTRA_FROM_START, fromStart)
             }
 
         /** Play a pasted http(s) link: direct file, HLS or DASH. */

@@ -31,8 +31,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
     val folder = MutableStateFlow<String?>(null)
     val sort = MutableStateFlow(prefs.sort)
     val grid = MutableStateFlow(prefs.grid)
-    val themeMode = MutableStateFlow(prefs.themeMode)
-    val amoled = MutableStateFlow(prefs.amoled)
     val recentLinks = MutableStateFlow(prefs.recentLinks)
 
     val progress: StateFlow<Map<String, WatchProgress>> =
@@ -97,16 +95,6 @@ class LibraryViewModel(app: Application) : AndroidViewModel(app) {
         val g = !grid.value
         prefs.grid = g
         grid.value = g
-    }
-
-    fun setThemeMode(mode: Int) {
-        prefs.themeMode = mode
-        themeMode.value = mode
-    }
-
-    fun setAmoled(on: Boolean) {
-        prefs.amoled = on
-        amoled.value = on
     }
 
     fun markWatched(item: VideoItem, watched: Boolean) {

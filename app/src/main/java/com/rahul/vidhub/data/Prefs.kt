@@ -33,6 +33,44 @@ class Prefs(context: Context) {
             .getOrDefault(SortOrder.NEWEST)
         set(v) { sp.edit().putString("sort", v.name).apply() }
 
+    // ---- Look and feel ----
+    var dynamicColor: Boolean
+        get() = sp.getBoolean("dynamic", true)
+        set(v) { sp.edit().putBoolean("dynamic", v).apply() }
+
+    /** Accent hue in degrees (0..360), used when Material You colors are off. */
+    var accentHue: Float
+        get() = sp.getFloat("hue", 250f)
+        set(v) { sp.edit().putFloat("hue", v).apply() }
+
+    var glass: Boolean
+        get() = sp.getBoolean("glass", true)
+        set(v) { sp.edit().putBoolean("glass", v).apply() }
+
+    /** Strength of the glass tint, 0 = clear glass, 1 = almost solid. */
+    var glassOpacity: Float
+        get() = sp.getFloat("glass_opacity", 0.45f)
+        set(v) { sp.edit().putFloat("glass_opacity", v).apply() }
+
+    /** Backdrop blur radius in dp. */
+    var glassBlur: Float
+        get() = sp.getFloat("glass_blur", 24f)
+        set(v) { sp.edit().putFloat("glass_blur", v).apply() }
+
+    // ---- Player ----
+    var statsOverlay: Boolean
+        get() = sp.getBoolean("stats", false)
+        set(v) { sp.edit().putBoolean("stats", v).apply() }
+
+    /** 0 = hardware first, FFmpeg as fallback. 1 = prefer FFmpeg software decoders. */
+    var decoderMode: Int
+        get() = sp.getInt("decoder", 0)
+        set(v) { sp.edit().putInt("decoder", v).apply() }
+
+    var subScale: Float
+        get() = sp.getFloat("sub_scale", 1f)
+        set(v) { sp.edit().putFloat("sub_scale", v).apply() }
+
     // ---- OpenSubtitles ----
     var osApiKey: String
         get() = sp.getString("os_key", "") ?: ""

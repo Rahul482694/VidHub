@@ -7,32 +7,41 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.rahul.vidhub.data.Prefs
 import com.rahul.vidhub.player.PlayerActivity
 import com.rahul.vidhub.ui.LibraryScreen
 import com.rahul.vidhub.ui.LibraryViewModel
+import com.rahul.vidhub.ui.UiSettings
 import com.rahul.vidhub.ui.VidHubTheme
 
 class MainActivity : ComponentActivity() {
+    private val settings by lazy { UiSettings(Prefs(this)) }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             val vm: LibraryViewModel = viewModel()
-            val themeMode by vm.themeMode.collectAsStateWithLifecycle()
-            val amoled by vm.amoled.collectAsStateWithLifecycle()
-            VidHubTheme(themeMode = themeMode, amoled = amoled) {
+            VidHubTheme(settings = settings) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     LibraryScreen(
                         vm = vm,
-                        onPlay = { item -> startActivity(PlayerActivity.videoIntent(this, item)) },
+                        settings = settings,
+                        onPlay = { item, fromStart ->
+                            startActivity(PlayerActivity.videoIntent(this, item, fromStart))
+                        },
                         onPlayLink = { url -> startActivity(PlayerActivity.linkIntent(this, url)) }
                     )
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The player can change look-and-feel settings; pick them up when coming back.
+        settings.reload()
     }
 }

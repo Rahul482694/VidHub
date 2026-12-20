@@ -19,8 +19,8 @@ android {
         applicationId = "com.rahul.vidhub"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "v1.2"
     }
 
     signingConfigs {
@@ -46,7 +46,7 @@ android {
         }
         release {
             isMinifyEnabled = false
-            // Phones only: dropping x86/x86_64 keeps the download around 30 MB.
+            // Phones only: dropping x86/x86_64 keeps the download around 40 MB.
             ndk {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
@@ -99,12 +99,13 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
     implementation("androidx.media3:media3-ui:1.11.1")
 
+    // FFmpeg software decoders (DTS, TrueHD, AC3/E-AC3, FLAC, Opus, plus H.264/HEVC/VP9/AV1 video).
+    // The first number must match the Media3 version above.
+    implementation("io.github.anilbeesetti:nextlib-media3ext:1.11.1-0.19.0")
+
     // Thumbnails from video files
     implementation("io.coil-kt.coil3:coil-compose:3.2.0")
     implementation("io.coil-kt.coil3:coil-video:3.2.0")
-
-    // FFmpeg software decoders for audio/codecs the device has no hardware decoder for
-    implementation("io.github.anilbeesetti:nextlib-media3ext:1.11.1-0.19.0")
 
     // Subtitle downloads (OpenSubtitles REST API)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
