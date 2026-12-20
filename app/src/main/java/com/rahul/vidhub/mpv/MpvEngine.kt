@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.File
+import kotlin.jvm.JvmName
 import java.security.KeyStore
 import java.security.cert.X509Certificate
 
@@ -268,9 +269,14 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
     fun frameBackStep() { cmd("frame-back-step") }
     fun nextChapter() { cmd("add", "chapter", "1") }
     fun prevChapter() { cmd("add", "chapter", "-1") }
+    // JvmName keeps the JVM method name clear of the `speed` property setter (they would
+    // otherwise both compile to setSpeed(Double)).
+    @JvmName("applySpeed")
     fun setSpeed(v: Double) { MPVLib.setPropertyDouble("speed", v) }
+    @JvmName("applyVolume")
     fun setVolume(v: Double) { MPVLib.setPropertyDouble("volume", v.coerceIn(0.0, 200.0)) }
     fun toggleMute() { cmd("cycle", "mute") }
+    @JvmName("applyLoopFile")
     fun setLoopFile(on: Boolean) { MPVLib.setPropertyString("loop-file", if (on) "inf" else "no") }
 
     fun loopSetA() { cmd("set", "ab-loop-a", "%.3f".format(timePos)) }
