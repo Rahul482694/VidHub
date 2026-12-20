@@ -269,8 +269,7 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
     fun frameBackStep() { cmd("frame-back-step") }
     fun nextChapter() { cmd("add", "chapter", "1") }
     fun prevChapter() { cmd("add", "chapter", "-1") }
-    // JvmName keeps the JVM method name clear of the `speed` property setter (they would
-    // otherwise both compile to setSpeed(Double)).
+    // JvmName keeps the JVM method name clear of the `speed` property setter.
     @JvmName("applySpeed")
     fun setSpeed(v: Double) { MPVLib.setPropertyDouble("speed", v) }
     @JvmName("applyVolume")

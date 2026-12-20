@@ -21,8 +21,8 @@ android {
         applicationId = "com.rahul.vidhub.mpv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "v1.3"
+        versionCode = 5
+        versionName = "v1.4"
     }
 
     packaging {

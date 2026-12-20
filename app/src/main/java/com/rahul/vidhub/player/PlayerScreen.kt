@@ -18,7 +18,9 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,6 +69,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -83,6 +86,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -551,16 +559,16 @@ fun PlayerScreen(
                     Modifier
                         .align(Alignment.TopStart)
                         .displayCutoutPadding()
-                        .padding(top = if (showUi) 96.dp else 12.dp, start = 12.dp)
+                        .padding(top = if (showUi) 64.dp else 12.dp, start = 12.dp)
                         .widthIn(max = 380.dp)
-                        .glass(glass, RoundedCornerShape(16.dp))
-                        .padding(12.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                        .padding(10.dp)
                 ) {
                     Text(
                         text = statSections.joinToString("\n\n") { (name, rows) ->
                             name.uppercase() + "\n" + rows.joinToString("\n") { "${it.first}: ${it.second}" }
                         },
-                        color = colors.onSurface,
+                        color = Color.White,
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
                         lineHeight = 13.sp
@@ -576,9 +584,9 @@ fun PlayerScreen(
                     exit = fadeOut(),
                     modifier = Modifier.align(Alignment.CenterStart).displayCutoutPadding().padding(16.dp)
                 ) {
-                    Box(Modifier.glass(glass, CircleShape)) {
+                    Box(Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.5f))) {
                         IconButton(onClick = { locked = false; toast("Controls unlocked") }) {
-                            Icon(Icons.Rounded.Lock, contentDescription = "Unlock controls")
+                            Icon(Icons.Rounded.Lock, contentDescription = "Unlock controls", tint = Color.White)
                         }
                     }
                 }
@@ -590,256 +598,175 @@ fun PlayerScreen(
                 exit = fadeOut(),
                 modifier = Modifier.fillMaxSize()
             ) {
-                Box(Modifier.fillMaxSize().background(scrim).displayCutoutPadding()) {
-                    // Top bar
-                    Row(
-                        Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(Modifier.glass(glass, CircleShape)) {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                            }
-                        }
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .glass(glass, RoundedCornerShape(24.dp))
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                engine.mediaTitle.ifBlank { title },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                buildString {
-                                    when {
-                                        resolving -> append("Resolving with yt-dlp…")
-                                        engine.isLive -> append("Live stream")
-                                        yt != null -> append("yt-dlp · ${ytLabel ?: "auto"}")
-                                        currentKey.startsWith("http") -> append("Streaming")
-                                        else -> append("On this device")
-                                    }
-                                    if (queue.size > 1) append(" · ${index + 1}/${queue.size}")
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                        Row(Modifier.glass(glass, RoundedCornerShape(28.dp))) {
-                            IconButton(onClick = { sheet = PlayerSheet.Subtitles; interaction++ }) {
-                                Icon(Icons.Rounded.Subtitles, contentDescription = "Subtitles")
-                            }
-                            IconButton(onClick = { sheet = PlayerSheet.Audio; interaction++ }) {
-                                Icon(Icons.Rounded.Audiotrack, contentDescription = "Audio")
-                            }
-                            IconButton(onClick = { settings.statsOverlay = !settings.statsOverlay; interaction++ }) {
-                                Icon(
-                                    Icons.Rounded.QueryStats,
-                                    contentDescription = "Stats",
-                                    tint = if (settings.statsOverlay) colors.primary else colors.onSurface
-                                )
-                            }
-                            IconButton(onClick = { sheet = PlayerSheet.More; interaction++ }) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "All settings")
-                            }
-                        }
-                    }
+                Box(Modifier.fillMaxSize()) {
+                    // Soft black fades only at the edges, like VLC and mpv
+                    Box(
+                        Modifier.align(Alignment.TopCenter).fillMaxWidth().height(96.dp)
+                            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)))
+                    )
+                    Box(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(120.dp)
+                            .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f))))
+                    )
 
-                    // Transport
-                    Row(
-                        Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (queue.size > 1) {
-                            Box(Modifier.size(52.dp).glass(glass, CircleShape), contentAlignment = Alignment.Center) {
-                                IconButton(onClick = { prevItem(); interaction++ }) {
-                                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous")
-                                }
-                            }
-                        }
-                        if (!engine.isLive) {
-                            Box(Modifier.size(60.dp).glass(glass, CircleShape), contentAlignment = Alignment.Center) {
-                                IconButton(onClick = { engine.seekBy(-seekStep.toDouble()); interaction++ }) {
-                                    Icon(Icons.Rounded.Replay10, contentDescription = "Back", modifier = Modifier.size(28.dp))
-                                }
-                            }
-                        }
-                        FilledIconButton(
-                            onClick = {
-                                interaction++
-                                if (engine.eofReached) {
-                                    engine.seekTo(0.0)
-                                    engine.play()
-                                } else {
-                                    engine.togglePause()
-                                }
-                            },
-                            modifier = Modifier.size(80.dp)
-                        ) {
-                            if ((engine.pausedForCache || resolving) && errorText == null) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(36.dp),
-                                    strokeWidth = 3.dp,
-                                    color = colors.onPrimary
-                                )
-                            } else {
-                                Icon(
-                                    when {
-                                        engine.eofReached -> Icons.Rounded.Replay
-                                        !engine.paused -> Icons.Rounded.Pause
-                                        else -> Icons.Rounded.PlayArrow
-                                    },
-                                    contentDescription = "Play or pause",
-                                    modifier = Modifier.size(44.dp)
-                                )
-                            }
-                        }
-                        if (!engine.isLive) {
-                            Box(Modifier.size(60.dp).glass(glass, CircleShape), contentAlignment = Alignment.Center) {
-                                IconButton(onClick = { engine.seekBy(seekStep.toDouble()); interaction++ }) {
-                                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward", modifier = Modifier.size(28.dp))
-                                }
-                            }
-                        }
-                        if (queue.size > 1) {
-                            Box(Modifier.size(52.dp).glass(glass, CircleShape), contentAlignment = Alignment.Center) {
-                                IconButton(onClick = { nextItem(); interaction++ }) {
-                                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next")
-                                }
-                            }
-                        }
-                    }
-
-                    // Bottom: seek bar + tools
-                    Column(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(12.dp)
-                            .glass(glass, RoundedCornerShape(28.dp))
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        val total = max(engine.duration, 0.0)
-                        val seekable = !engine.isLive && total > 0
-                        val shown = dragging ?: engine.timePos.toFloat()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                formatDuration((shown * 1000).toLong()),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurface
-                            )
-                            Slider(
-                                value = shown.coerceIn(0f, max(total.toFloat(), 1f)),
-                                onValueChange = { dragging = it; interaction++ },
-                                onValueChangeFinished = {
-                                    dragging?.let { engine.seekTo(it.toDouble()) }
-                                    dragging = null
-                                },
-                                valueRange = 0f..max(total.toFloat(), 1f),
-                                enabled = seekable,
-                                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                            )
-                            Text(
-                                if (engine.isLive) "LIVE" else formatDuration((total * 1000).toLong()),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurface
-                            )
-                        }
-                        val currentChapter = chaptersShown.lastOrNull { it.timeSec <= engine.timePos + 0.25 }
-                        if (currentChapter != null) {
-                            Text(
-                                currentChapter.title,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            AssistChip(
-                                onClick = { sheet = PlayerSheet.Playback; interaction++ },
-                                label = { Text(speedLabel(engine.speed)) },
-                                leadingIcon = { Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp)) }
-                            )
-                            AssistChip(
-                                onClick = {
-                                    aspectIndex = (aspectIndex + 1) % ASPECTS.size
-                                    applyAspect(engine, aspectIndex)
-                                    hud = Hud(ASPECTS[aspectIndex], Icons.Rounded.AspectRatio)
-                                    interaction++
-                                },
-                                label = { Text(ASPECTS[aspectIndex]) },
-                                leadingIcon = { Icon(Icons.Rounded.AspectRatio, null, Modifier.size(18.dp)) }
-                            )
-                            // A-B loop, done by mpv itself: A, then B, then clear
-                            AssistChip(
-                                onClick = {
-                                    val a = engine.loopA
-                                    val b = engine.loopB
-                                    when {
-                                        a == null -> { engine.loopSetA(); hud = Hud("Loop A set", Icons.Rounded.Repeat) }
-                                        b == null -> { engine.loopSetB(); hud = Hud("Looping A–B", Icons.Rounded.Repeat) }
-                                        else -> { engine.loopClear(); hud = Hud("Loop cleared", Icons.Rounded.Repeat) }
-                                    }
-                                    interaction++
-                                },
-                                enabled = !engine.isLive,
-                                label = {
-                                    val a = engine.loopA
-                                    val b = engine.loopB
+                    CompositionLocalProvider(LocalContentColor provides Color.White) {
+                        Box(Modifier.fillMaxSize().displayCutoutPadding()) {
+                            // Top bar
+                            Row(
+                                Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SmallIcon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClick = onBack)
+                                Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
                                     Text(
-                                        when {
-                                            a == null -> "A–B"
-                                            b == null -> "A ${formatDuration((a * 1000).toLong())}"
-                                            else -> "${formatDuration((a * 1000).toLong())}–${formatDuration((b * 1000).toLong())}"
-                                        }
+                                        engine.mediaTitle.ifBlank { title },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
-                                },
-                                leadingIcon = { Icon(Icons.Rounded.Repeat, null, Modifier.size(18.dp)) }
-                            )
-                            IconButton(onClick = { engine.frameBackStep(); interaction++ }) {
-                                Icon(Icons.Rounded.NavigateBefore, contentDescription = "Previous frame")
-                            }
-                            IconButton(onClick = { engine.frameStep(); interaction++ }) {
-                                Icon(Icons.Rounded.NavigateNext, contentDescription = "Next frame")
-                            }
-                            IconButton(onClick = {
-                                engine.setLoopFile(!engine.loopFile)
-                                hud = Hud(if (engine.loopFile) "Loop off" else "Loop on", Icons.Rounded.RepeatOne)
-                                interaction++
-                            }) {
-                                Icon(
-                                    Icons.Rounded.RepeatOne,
-                                    contentDescription = "Loop file",
-                                    tint = if (engine.loopFile) colors.primary else colors.onSurface
-                                )
-                            }
-                            IconButton(onClick = { screenshot("video"); interaction++ }) {
-                                Icon(Icons.Rounded.CameraAlt, contentDescription = "Screenshot")
-                            }
-                            IconButton(onClick = { locked = true; controlsVisible = false }) {
-                                Icon(Icons.Rounded.LockOpen, contentDescription = "Lock controls")
-                            }
-                            IconButton(onClick = {
-                                activity.requestedOrientation = if (isLandscape) {
-                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                                } else {
-                                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                    Text(
+                                        buildString {
+                                            when {
+                                                resolving -> append("Resolving with yt-dlp…")
+                                                engine.isLive -> append("Live")
+                                                yt != null -> append("yt-dlp · ${ytLabel ?: "auto"}")
+                                                currentKey.startsWith("http") -> append("Streaming")
+                                                else -> append("On this device")
+                                            }
+                                            if (queue.size > 1) append(" · ${index + 1}/${queue.size}")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        maxLines = 1
+                                    )
                                 }
-                                interaction++
-                            }) {
-                                Icon(Icons.Rounded.ScreenRotation, contentDescription = "Rotate screen")
+                                SmallIcon(Icons.Rounded.Subtitles, "Subtitles") { sheet = PlayerSheet.Subtitles; interaction++ }
+                                SmallIcon(Icons.Rounded.Audiotrack, "Audio") { sheet = PlayerSheet.Audio; interaction++ }
+                                SmallIcon(
+                                    Icons.Rounded.QueryStats, "Stats",
+                                    tint = if (settings.statsOverlay) colors.primary else Color.White
+                                ) { settings.statsOverlay = !settings.statsOverlay; interaction++ }
+                                SmallIcon(Icons.Rounded.MoreVert, "All settings") { sheet = PlayerSheet.More; interaction++ }
+                            }
+
+                            // Centre: just play / pause
+                            Box(
+                                Modifier
+                                    .align(Alignment.Center)
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.45f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        interaction++
+                                        if (engine.eofReached) {
+                                            engine.seekTo(0.0)
+                                            engine.play()
+                                        } else {
+                                            engine.togglePause()
+                                        }
+                                    },
+                                    modifier = Modifier.size(56.dp)
+                                ) {
+                                    if ((engine.pausedForCache || resolving) && errorText == null) {
+                                        CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.dp, color = Color.White)
+                                    } else {
+                                        Icon(
+                                            when {
+                                                engine.eofReached -> Icons.Rounded.Replay
+                                                !engine.paused -> Icons.Rounded.Pause
+                                                else -> Icons.Rounded.PlayArrow
+                                            },
+                                            contentDescription = "Play or pause",
+                                            modifier = Modifier.size(32.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Bottom: seek bar, then a row of small tools
+                            Column(
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 4.dp)
+                            ) {
+                                val total = max(engine.duration, 0.0)
+                                val seekable = !engine.isLive && total > 0
+                                val shown = dragging ?: engine.timePos.toFloat()
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        formatDuration((shown * 1000).toLong()),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White
+                                    )
+                                    SeekBar(
+                                        value = shown,
+                                        max = max(total.toFloat(), 1f),
+                                        enabled = seekable,
+                                        onChange = { dragging = it; interaction++ },
+                                        onFinish = {
+                                            dragging?.let { engine.seekTo(it.toDouble()) }
+                                            dragging = null
+                                        },
+                                        modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+                                    )
+                                    Text(
+                                        if (engine.isLive) "LIVE" else formatDuration((total * 1000).toLong()),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White
+                                    )
+                                }
+                                val currentChapter = chaptersShown.lastOrNull { it.timeSec <= engine.timePos + 0.25 }
+                                if (currentChapter != null) {
+                                    Text(
+                                        currentChapter.title,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SmallIcon(Icons.Rounded.LockOpen, "Lock controls") { locked = true; controlsVisible = false }
+                                    TextButton(
+                                        onClick = { sheet = PlayerSheet.Playback; interaction++ },
+                                        contentPadding = PaddingValues(horizontal = 8.dp)
+                                    ) {
+                                        Text(speedLabel(engine.speed), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                    SmallIcon(Icons.Rounded.AspectRatio, "Aspect ratio: ${ASPECTS[aspectIndex]}") {
+                                        aspectIndex = (aspectIndex + 1) % ASPECTS.size
+                                        applyAspect(engine, aspectIndex)
+                                        hud = Hud(ASPECTS[aspectIndex], Icons.Rounded.AspectRatio)
+                                        interaction++
+                                    }
+                                    SmallIcon(
+                                        Icons.Rounded.Repeat, "A-B loop",
+                                        tint = if (engine.loopA != null) colors.primary else Color.White
+                                    ) {
+                                        val a = engine.loopA
+                                        val b = engine.loopB
+                                        when {
+                                            a == null -> { engine.loopSetA(); hud = Hud("Loop A set", Icons.Rounded.Repeat) }
+                                            b == null -> { engine.loopSetB(); hud = Hud("Looping A–B", Icons.Rounded.Repeat) }
+                                            else -> { engine.loopClear(); hud = Hud("Loop cleared", Icons.Rounded.Repeat) }
+                                        }
+                                        interaction++
+                                    }
+                                    SmallIcon(Icons.Rounded.CameraAlt, "Screenshot") { screenshot("video"); interaction++ }
+                                    SmallIcon(Icons.Rounded.ScreenRotation, "Rotate screen") {
+                                        activity.requestedOrientation = if (isLandscape) {
+                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                        } else {
+                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        }
+                                        interaction++
+                                    }
+                                }
                             }
                         }
                     }
@@ -852,14 +779,14 @@ fun PlayerScreen(
                     Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 56.dp)
-                        .glass(glass, RoundedCornerShape(24.dp))
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(h.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(h.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.size(8.dp))
-                        Text(h.text, style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                        Text(h.text, style = MaterialTheme.typography.labelLarge, color = Color.White)
                     }
                     h.fraction?.let {
                         Spacer(Modifier.size(6.dp))
@@ -940,3 +867,76 @@ fun PlayerScreen(
 
 internal fun speedLabel(s: Double): String =
     if (s == s.toInt().toDouble()) "${s.toInt()}×" else "${"%.2f".format(s).trimEnd('0').trimEnd('.')}×"
+
+/** Small icon button used across the player chrome (36 dp target, 20 dp icon). */
+@Composable
+private fun SmallIcon(
+    icon: ImageVector,
+    description: String,
+    tint: Color = Color.White,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** Thin seek bar like VLC / mpv: 3 dp track, small round handle. */
+@Composable
+private fun SeekBar(
+    value: Float,
+    max: Float,
+    enabled: Boolean,
+    onChange: (Float) -> Unit,
+    onFinish: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var active by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .height(28.dp)
+            .pointerInput(max, enabled) {
+                if (!enabled) return@pointerInput
+                detectTapGestures { offset ->
+                    onChange((offset.x / size.width).coerceIn(0f, 1f) * max)
+                    onFinish()
+                }
+            }
+            .pointerInput(max, enabled) {
+                if (!enabled) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        active = true
+                        onChange((offset.x / size.width).coerceIn(0f, 1f) * max)
+                    },
+                    onDragEnd = { active = false; onFinish() },
+                    onDragCancel = { active = false; onFinish() },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        onChange((change.position.x / size.width).coerceIn(0f, 1f) * max)
+                    }
+                )
+            }
+            .drawBehind {
+                val w = size.width
+                val cy = size.height / 2f
+                val frac = if (max > 0f) (value / max).coerceIn(0f, 1f) else 0f
+                val track = 3.dp.toPx()
+                drawRoundRect(
+                    Color.White.copy(alpha = 0.3f),
+                    topLeft = Offset(0f, cy - track / 2),
+                    size = Size(w, track),
+                    cornerRadius = CornerRadius(track / 2)
+                )
+                if (enabled) {
+                    drawRoundRect(
+                        Color.White,
+                        topLeft = Offset(0f, cy - track / 2),
+                        size = Size(w * frac, track),
+                        cornerRadius = CornerRadius(track / 2)
+                    )
+                    drawCircle(Color.White, radius = (if (active) 8.dp else 6.dp).toPx(), center = Offset(w * frac, cy))
+                }
+            }
+    )
+}

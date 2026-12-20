@@ -85,7 +85,6 @@ import androidx.compose.ui.unit.dp
 import com.rahul.vidhub.data.Prefs
 import com.rahul.vidhub.data.VideoItem
 import com.rahul.vidhub.data.WatchProgress
-import com.rahul.vidhub.subs.OpenSubtitlesClient
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -500,50 +499,24 @@ fun MediaInfoSheet(item: VideoItem, onDismiss: () -> Unit) {
 // Settings
 // ---------------------------------------------------------------------------------------------
 
-/** OpenSubtitles credentials. Used in Settings and inside the player's subtitle search. */
+/** Wyzie Subs key. Used in Settings and inside the player's subtitle search. */
 @Composable
-fun OpenSubtitlesForm(prefs: Prefs, onSaved: () -> Unit) {
+fun WyzieKeyForm(prefs: Prefs, onSaved: () -> Unit) {
     val context = LocalContext.current
-    var key by remember { mutableStateOf(prefs.osApiKey) }
-    var user by remember { mutableStateOf(prefs.osUser) }
-    var pass by remember { mutableStateOf(prefs.osPass) }
+    var key by remember { mutableStateOf(prefs.wyzieKey) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = key, onValueChange = { key = it },
-            label = { Text("OpenSubtitles API key") },
+            label = { Text("Wyzie Subs key") },
+            supportingText = { Text("Free at sub.wyzie.io/redeem (starts with wyzie-)") },
             singleLine = true, modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(
-            value = user, onValueChange = { user = it },
-            label = { Text("Username") },
-            singleLine = true, modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = pass, onValueChange = { pass = it },
-            label = { Text("Password") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            "Create a free account at opensubtitles.com, then add an API consumer in your profile to get a key. " +
-                "Downloads count against your account's daily limit.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        FilledTonalButton(
-            onClick = {
-                prefs.osApiKey = key.trim()
-                prefs.osUser = user.trim()
-                prefs.osPass = pass
-                OpenSubtitlesClient.resetSession()
-                Toast.makeText(context, "OpenSubtitles details saved", Toast.LENGTH_SHORT).show()
-                onSaved()
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Save") }
+        Button(onClick = {
+            prefs.wyzieKey = key.trim()
+            Toast.makeText(context, "Wyzie key saved", Toast.LENGTH_SHORT).show()
+            onSaved()
+        }) { Text("Save key") }
     }
 }
 
@@ -577,7 +550,7 @@ fun SettingsSheet(settings: UiSettings, prefs: Prefs, onDismiss: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            OpenSubtitlesForm(prefs = prefs, onSaved = {})
+            WyzieKeyForm(prefs = prefs, onSaved = {})
 
             SectionLabel("Streaming (yt-dlp)")
             var maxH by remember { mutableStateOf(prefs.ytMaxHeight) }

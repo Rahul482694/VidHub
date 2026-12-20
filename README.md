@@ -1,4 +1,4 @@
-# VidHub
+# MPVRB
 
 Material 3 video player for Android. Kotlin, Jetpack Compose, **libmpv** (the mpv engine), **yt-dlp**, Room.
 
@@ -12,32 +12,27 @@ Material 3 video player for Android. Kotlin, Jetpack Compose, **libmpv** (the mp
 - **mpv engine**: hardware decoding (MediaCodec) with software fallback, nearly every container/codec, ASS subtitles
 - Video: brightness / contrast / saturation / gamma / hue, aspect (fit, crop, stretch, 16:9, 4:3, 21:9, 1:1), zoom, pan, rotate, mirror/flip, scalers (lanczos, ewa_lanczossharp...), debanding, deinterlace, interpolation, video sync, frame dropping, HDR tone mapping, output levels, GLSL shader files (Anime4K etc.), quality presets
 - Audio: track select, external audio, volume boost to 200%, delay, pitch correction, channel layout, presets (bass, treble, voice, night mode, normalize) and a 5-band equalizer
-- Subtitles: track select, second subtitle, delay, size/position/color/outline/bold/italic, ASS override modes, load file, OpenSubtitles search, site subtitles from yt-dlp
+- Subtitles: track select, second subtitle, delay, size/position/color/outline/bold/italic, ASS override modes, load file, **Wyzie Subs search** (free key, title lookup with season/episode for series), site subtitles from yt-dlp
 - Playback: speed 0.1x-4x, A-B loop (mpv native), loop file, frame step both ways, chapters, precise seek, configurable skip step, auto-next queue, sleep timer (minutes or end of video), 2x speed on long-press, horizontal swipe scrub, brightness/volume swipe, double-tap seek, lock controls, picture-in-picture, rotate
 - mpv tools: live stats overlay, full media info, screenshots (with or without subtitles, saved to Pictures/VidHub), console for any mpv command, live log, mpv.conf editor, "Save as defaults" buttons
-- Material You or custom accent, light/dark/AMOLED, glass UI with opacity and blur
+- Material You or custom accent, light/dark/AMOLED, glass UI in the library and sheets
 
 ## Build
-1. Open the folder in Android Studio and let Gradle sync (it creates the wrapper on first sync).
+1. Open the folder in Android Studio and let Gradle sync.
 2. Run on a phone (Android 8.0+). The first yt-dlp use unpacks its Python runtime, which takes a few seconds.
+3. From a terminal, `./gradlew assembleDebug` builds a debug APK and `./gradlew assembleRelease` the release APK (the wrapper is in the repo).
 
-## Things to verify on first sync (nothing has been compiled yet)
-- libmpv comes from `io.github.abdallahmehiz:mpv-android-lib:0.2.2` and is imported as ``is`.xyz.mpv.MPVLib``. All libmpv calls are in `mpv/MpvEngine.kt`. If the package or an observer signature differs in that AAR, that is the only file to adjust. Alternative artifact: `dev.jdtech.mpv:libmpv`.
-- The mpv option values in `MpvEngine.start()` (vo=gpu, gpu-context=android, hwdec=mediacodec...) follow upstream mpv-android from memory. If you only get a black screen, check the Log tab in Console and `hwdec`/`vo` first.
-- yt-dlp comes from `io.github.junkfood02.youtubedl-android` 0.18.1 (`com.yausername.*` packages).
-- Mirror/Flip use mpv video filters, which need software decoding or MediaCodec copy.
+## Player chrome
+The player overlay is deliberately flat, in the style of VLC and mpv: soft black gradients at the top and bottom edges, 36 dp icons, a 3 dp seek bar, and a single row of tools (lock, speed, aspect, A-B loop, screenshot, rotate). The lock button moved into that row.
 
-## Notes
-- Licence: youtubedl-android and libmpv are GPL/LGPL-licensed. If you distribute the APK, publish the app under GPL-3.0 as well.
-- APK size grows a lot (mpv, FFmpeg and a Python runtime for each CPU type). Remove unused ABIs in `app/build.gradle.kts`.
-- Glass: mpv draws on its own surface, so panels over the video use tint, sheen and edge light but cannot blur the live picture. The library and sheets still blur (Android 12+).
-- YouTube changes its protection often. When a link stops working, use Stream quality and info > Update yt-dlp.
-- Not included: downloading videos for offline use, background audio playback with a notification, Chromecast.
+## Subtitles
+Search needs a free Wyzie Subs key: open sub.wyzie.io/redeem, get a key (1,000 requests a day) and paste it in Settings, or straight from the search sheet. Titles are looked up through Stremio's public Cinemeta catalog, because Wyzie works from an IMDb id; series then ask for season and episode.
 
 ## Which app is which
 This branch is the **libmpv variant**. It installs as `com.rahul.vidhub.mpv` with the launcher name
-"VidHub mpv", so it sits next to the Media3 build (`com.rahul.vidhub`, branch `main`) on the same
+"MPVRB", so it sits next to the Media3 build (`com.rahul.vidhub`, branch `main`) on the same
 phone. Both are signed with the same key but they are separate apps with separate watch history.
+Because this branch kept its package id, each release here installs over the previous one.
 
 ## Releases and CI
 `.github/workflows/build.yml` builds on every push to `main` and on `v*` tags:
@@ -53,13 +48,18 @@ phone. Both are signed with the same key but they are separate apps with separat
 - **release** - on a `v*` tag, publishes the signed APK (and the debug APK) as a GitHub release.
 
 ## Third-party
-- [libmpv](https://github.com/mpv-player/mpv) via `dev.jdtech.mpv:libmpv` (mpv-android JNI
-  library, GPL/LGPL). mpv and its FFmpeg build are GPL-2.0-or-later by default.
+- [libmpv](https://github.com/mpv-player/mpv) via `dev.jdtech.mpv:libmpv` `0.1.4` (the mpv-android
+  JNI library, static `MPVLib` API). mpv and its FFmpeg build are GPL-2.0-or-later by default.
+  The source's `io.github.abdallahmehiz:mpv-android-lib` is not used: 0.2.x on Maven Central
+  publishes no Android artifact at all, and 0.1.x ships the instance-based `is.xyz.mpv.MPV` API,
+  not `MPVLib`.
 - [youtubedl-android](https://github.com/yausername/youtubedl-android) `0.18.1` (GPL-3.0),
   including its FFmpeg build.
+- Wyzie Subs (`sub.wyzie.io`) for subtitle search, and Stremio's Cinemeta catalog for the IMDb id
+  lookup. Both are called over HTTPS with the user's own key.
 - [NextLib](https://github.com/anilbeesetti/nextlib) is **not** used on this branch: the FFmpeg
   decoders come from libmpv itself, not from Media3.
 
 ## Release naming
-Releases step up by one each time: `v1`, `v1.1`, `v1.2`, `v1.3` and so on, no other words. The
+Releases step up by one each time: `v1`, `v1.1`, `v1.2`, `v1.3`, `v1.4` and so on, no other words. The
 app's `versionName` matches the tag and `versionCode` goes up by one each time.

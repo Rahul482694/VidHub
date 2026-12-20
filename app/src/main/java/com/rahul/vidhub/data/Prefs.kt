@@ -100,18 +100,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("auto_pip", false)
         set(v) { sp.edit().putBoolean("auto_pip", v).apply() }
 
-    // ---- OpenSubtitles ----
-    var osApiKey: String
-        get() = sp.getString("os_key", "") ?: ""
-        set(v) { sp.edit().putString("os_key", v).apply() }
-
-    var osUser: String
-        get() = sp.getString("os_user", "") ?: ""
-        set(v) { sp.edit().putString("os_user", v).apply() }
-
-    var osPass: String
-        get() = sp.getString("os_pass", "") ?: ""
-        set(v) { sp.edit().putString("os_pass", v).apply() }
+    // ---- Wyzie Subs ----
+    /** Free personal key from sub.wyzie.io/redeem. */
+    var wyzieKey: String
+        get() = sp.getString("wyzie_key", "") ?: ""
+        set(v) { sp.edit().putString("wyzie_key", v).apply() }
 
     /** Comma separated ISO 639-1 codes, e.g. "en" or "en,hi". */
     var subLang: String

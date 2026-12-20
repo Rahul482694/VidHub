@@ -67,14 +67,14 @@ import coil3.compose.AsyncImage
 import com.rahul.vidhub.data.Prefs
 import com.rahul.vidhub.mpv.MpvChapter
 import com.rahul.vidhub.mpv.MpvEngine
-import com.rahul.vidhub.subs.OpenSubtitlesClient
-import com.rahul.vidhub.subs.OpenSubtitlesHash
+import com.rahul.vidhub.subs.TitleHit
+import com.rahul.vidhub.subs.WyzieClient
+import com.rahul.vidhub.subs.WyzieSub
 import com.rahul.vidhub.subs.SUBTITLE_EXTENSIONS
-import com.rahul.vidhub.subs.SubResult
 import com.rahul.vidhub.subs.SubStore
 import com.rahul.vidhub.subs.SubtitleException
 import com.rahul.vidhub.subs.SubtitleFiles
-import com.rahul.vidhub.ui.OpenSubtitlesForm
+import com.rahul.vidhub.ui.WyzieKeyForm
 import com.rahul.vidhub.ui.SwitchRow
 import com.rahul.vidhub.ui.UiSettings
 import com.rahul.vidhub.ui.cleanTitleForSearch
@@ -397,27 +397,45 @@ private fun SubStyleSheet(engine: MpvEngine, prefs: Prefs, settings: UiSettings)
 private fun SubtitleSearchSheet(title: String, key: String, prefs: Prefs, onDownloaded: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val client = remember { OpenSubtitlesClient(prefs) }
+    val client = remember { WyzieClient(prefs) }
+    val guess = remember(title) {
+        Regex("""[Ss](\d{1,2})[ ._-]?[Ee](\d{1,3})""").find(title)
+            ?: Regex("""(\d{1,2})x(\d{2,3})""").find(title)
+    }
     var query by remember { mutableStateOf(cleanTitleForSearch(title)) }
-    var results by remember { mutableStateOf<List<SubResult>?>(null) }
+    var hits by remember { mutableStateOf<List<TitleHit>?>(null) }
+    var hit by remember { mutableStateOf<TitleHit?>(null) }
+    var season by remember { mutableStateOf(guess?.groupValues?.get(1)?.toIntOrNull()?.toString() ?: "1") }
+    var episode by remember { mutableStateOf(guess?.groupValues?.get(2)?.toIntOrNull()?.toString() ?: "1") }
+    var results by remember { mutableStateOf<List<WyzieSub>?>(null) }
     var loading by remember { mutableStateOf(false) }
-    var busyId by remember { mutableStateOf<Long?>(null) }
+    var busyId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    var needsKey by remember { mutableStateOf(prefs.osApiKey.isBlank()) }
+    var needsKey by remember { mutableStateOf(prefs.wyzieKey.isBlank()) }
 
-    fun search() {
+    fun findTitles() {
         scope.launch {
-            loading = true
-            error = null
+            loading = true; error = null; hit = null; results = null
+            try { hits = client.searchTitles(query) }
+            catch (e: SubtitleException) { error = e.message }
+            catch (e: Exception) { error = e.message ?: "Search failed" }
+            loading = false
+        }
+    }
+
+    fun findSubs(h: TitleHit) {
+        scope.launch {
+            loading = true; error = null
             try {
-                val local = key.startsWith("content:") || key.startsWith("file:")
-                val hash = if (local) OpenSubtitlesHash.compute(context, Uri.parse(key)) else null
-                results = client.search(query, prefs.subLang, hash)
-            } catch (e: SubtitleException) {
-                error = e.message
-            } catch (e: Exception) {
-                error = e.message ?: "Search failed"
-            }
+                results = client.search(
+                    h.imdbId,
+                    if (h.isSeries) season.toIntOrNull() else null,
+                    if (h.isSeries) episode.toIntOrNull() else null,
+                    prefs.subLang,
+                    title
+                )
+            } catch (e: SubtitleException) { error = e.message }
+            catch (e: Exception) { error = e.message ?: "Search failed" }
             loading = false
         }
     }
@@ -425,57 +443,101 @@ private fun SubtitleSearchSheet(title: String, key: String, prefs: Prefs, onDown
     SheetColumn("Search subtitles") {
         if (needsKey) {
             Text(
-                "OpenSubtitles needs a free API key. Enter it once and it is saved.",
+                "Subtitles come from Wyzie Subs. Get a free key at sub.wyzie.io/redeem and paste it here once.",
                 style = MaterialTheme.typography.bodyMedium
             )
-            OpenSubtitlesForm(prefs = prefs, onSaved = { needsKey = prefs.osApiKey.isBlank() })
+            WyzieKeyForm(prefs = prefs, onSaved = { needsKey = prefs.wyzieKey.isBlank() })
         }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text("Title") },
+            label = { Text("Movie or series title") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        Button(onClick = { search() }, enabled = !loading && query.isNotBlank()) {
-            if (loading) CircularProgressIndicator(Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp)
-            else Text("Search")
+        Button(onClick = { findTitles() }, enabled = !loading && query.isNotBlank()) {
+            if (loading && hit == null) CircularProgressIndicator(Modifier.height(18.dp).width(18.dp), strokeWidth = 2.dp)
+            else Text("Find title")
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        results?.let { list ->
-            if (list.isEmpty()) Text("No subtitles found.")
-            list.forEach { r ->
-                ListItem(
-                    headlineContent = { Text(r.release, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = {
-                        Text(
-                            buildString {
-                                append(r.language.uppercase())
-                                if (r.hashMatch) append(" · exact match")
-                                if (r.hearingImpaired) append(" · HI")
-                                append(" · ${r.downloads} downloads")
-                            }
-                        )
-                    },
-                    trailingContent = {
-                        if (busyId == r.fileId) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Rounded.Download, contentDescription = "Download")
-                    },
-                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-                    modifier = Modifier.clickable(enabled = busyId == null) {
-                        scope.launch {
-                            busyId = r.fileId
-                            try {
-                                val bytes = client.download(r.fileId)
-                                val path = withContext(Dispatchers.IO) { SubtitleFiles.save(context, key, bytes, "srt") }
-                                onDownloaded(path)
-                            } catch (e: Exception) {
-                                error = e.message ?: "Download failed"
-                            }
-                            busyId = null
+
+        val chosen = hit
+        if (chosen == null) {
+            hits?.let { list ->
+                if (list.isEmpty()) Text("No titles found.")
+                list.forEach { h ->
+                    ListItem(
+                        headlineContent = { Text(h.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { Text((if (h.isSeries) "Series" else "Movie") + (h.year?.let { " · $it" } ?: "")) },
+                        leadingContent = {
+                            AsyncImage(
+                                model = h.poster, contentDescription = null, contentScale = ContentScale.Crop,
+                                modifier = Modifier.width(40.dp).height(58.dp).clip(RoundedCornerShape(6.dp))
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        modifier = Modifier.clickable {
+                            hit = h
+                            if (!h.isSeries) findSubs(h)
                         }
-                    }
-                )
+                    )
+                }
+            }
+        } else {
+            Text("${chosen.name}${chosen.year?.let { " ($it)" } ?: ""}", style = MaterialTheme.typography.titleMedium)
+            if (chosen.isSeries) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = season, onValueChange = { season = it.filter(Char::isDigit) },
+                        label = { Text("Season") }, singleLine = true, modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = episode, onValueChange = { episode = it.filter(Char::isDigit) },
+                        label = { Text("Episode") }, singleLine = true, modifier = Modifier.weight(1f)
+                    )
+                }
+                Button(onClick = { findSubs(chosen) }, enabled = !loading) { Text("Find subtitles") }
+            }
+            TextButton(onClick = { hit = null; results = null }) { Text("Pick another title") }
+            if (loading) CircularProgressIndicator(Modifier.height(24.dp).width(24.dp), strokeWidth = 2.dp)
+            results?.let { list ->
+                if (list.isEmpty()) Text("No subtitles found for this language.")
+                list.take(60).forEach { r ->
+                    ListItem(
+                        headlineContent = {
+                            Text(r.release.ifBlank { r.fileName }.ifBlank { r.display }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        },
+                        supportingContent = {
+                            Text(
+                                buildString {
+                                    append(r.display)
+                                    append(" · ${r.format.uppercase()}")
+                                    if (r.hearingImpaired) append(" · HI")
+                                    if (r.downloads > 0) append(" · ${r.downloads} downloads")
+                                }
+                            )
+                        },
+                        trailingContent = {
+                            if (busyId == r.id) CircularProgressIndicator(Modifier.height(20.dp).width(20.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Rounded.Download, contentDescription = "Download")
+                        },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+                        modifier = Modifier.clickable(enabled = busyId == null) {
+                            scope.launch {
+                                busyId = r.id
+                                try {
+                                    val bytes = client.download(r)
+                                    val ext = r.format.lowercase().takeIf { it in SUBTITLE_EXTENSIONS } ?: "srt"
+                                    val path = withContext(Dispatchers.IO) { SubtitleFiles.save(context, key, bytes, ext) }
+                                    onDownloaded(path)
+                                } catch (e: Exception) {
+                                    error = e.message ?: "Download failed"
+                                }
+                                busyId = null
+                            }
+                        }
+                    )
+                }
             }
         }
     }
@@ -517,6 +579,12 @@ private fun PlaybackSheet(
             prefs.seekStep = step
         }
         PropSwitch(engine, "Precise seeking", "hr-seek", "Slower, but lands on the exact frame")
+
+        Section("Frame by frame")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { engine.frameBackStep() }) { Text("Previous frame") }
+            OutlinedButton(onClick = { engine.frameStep() }) { Text("Next frame") }
+        }
 
         Section("Loop and queue")
         SwitchRow("Loop this video", null, engine.loopFile) { engine.setLoopFile(it) }
