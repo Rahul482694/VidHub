@@ -250,10 +250,10 @@ internal fun ConsoleSheet(engine: MpvEngine, prefs: Prefs) {
             }
 
             1 -> {
-                val log = engine.logLines.takeLast(120).joinToString("\n")
+                val log = (engine.logLines.takeLast(120).ifEmpty { engine.logTail(120) }).joinToString("\n")
                 OutlinedButton(onClick = {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    cm.setPrimaryClip(ClipData.newPlainText("mpv log", engine.logLines.joinToString("\n")))
+                    cm.setPrimaryClip(ClipData.newPlainText("mpv log", engine.logTail(400).joinToString("\n")))
                     Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                 }) { Text("Copy log") }
                 SelectionContainer {

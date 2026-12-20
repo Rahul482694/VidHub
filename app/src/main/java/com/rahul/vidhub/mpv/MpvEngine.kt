@@ -106,12 +106,30 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
     private var afterLoad: List<Array<String>> = emptyList()
     private var lastError: String? = null
     private val configDir = File(app.filesDir, "mpv")
+    private val logFile = File(app.cacheDir, "mpv.log")
+    private var starting = false
+
+    fun hwdecFor(decoder: Int) = when (decoder) {
+        1 -> "no"
+        2 -> "mediacodec,mediacodec-copy"
+        else -> "mediacodec-copy"
+    }
+
+    /** Last lines of mpv's own log file; shows the real reason when a file fails. */
+    fun logTail(lines: Int = 40): List<String> = runCatching {
+        logFile.readLines().takeLast(lines)
+    }.getOrDefault(emptyList())
+
+    /** True when mpv has a working video output for the current file. */
+    fun videoOutputOk(): Boolean = getBool("vo-configured", true)
+    fun hasVideoTrack(): Boolean = tracks.any { it.type == "video" && it.selected }
 
     val isLive: Boolean get() = loaded && duration <= 0.0
 
     // ------------------------------------------------------------------ lifecycle
 
-    fun start(softwareDecode: Boolean, mpvConf: String) {
+    /** decoder: 0 = MediaCodec copy (most reliable), 1 = software, 2 = MediaCodec direct (fastest, can show black on some phones). */
+    fun start(decoder: Int, mpvConf: String) {
         if (created) return
         configDir.mkdirs()
         File(configDir, "mpv.conf").writeText(mpvConf)
@@ -120,6 +138,8 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
         val ca = CaBundle.ensure(app)
 
         MPVLib.create(app)
+        opt("log-file", logFile.path)
+        opt("msg-level", "all=info")
         opt("config", "yes")
         opt("config-dir", configDir.path)
         opt("gpu-shader-cache-dir", File(app.cacheDir, "shaders").apply { mkdirs() }.path)
@@ -129,7 +149,7 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
         opt("vo", "gpu")
         opt("gpu-context", "android")
         opt("opengl-es", "yes")
-        opt("hwdec", if (softwareDecode) "no" else "mediacodec,mediacodec-copy")
+        opt("hwdec", hwdecFor(decoder))
         opt("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
         opt("ao", "audiotrack,opensles")
 
@@ -213,6 +233,7 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
 
     private fun doLoad(req: LoadRequest) {
         hadFile = true
+        starting = false
         loaded = false
         eofReached = false
         tracks = emptyList()
@@ -248,6 +269,10 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
     /** Turns a content:// or file:// Uri into something mpv can open. */
     fun pathFor(uri: Uri): String = when (uri.scheme) {
         "content" -> runCatching {
+            // A real file path is the most reliable for mpv; fall back to a file descriptor.
+            val real = app.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)
+                ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            if (real != null && File(real).canRead()) return real
             val pfd = app.contentResolver.openFileDescriptor(uri, "r")!!
             "fd://${pfd.detachFd()}"
         }.getOrDefault(uri.toString())
@@ -498,7 +523,7 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
 
     override fun event(eventId: Int) {
         when (eventId) {
-            EVENT_START_FILE -> { loaded = false; lastError = null }
+            EVENT_START_FILE -> { starting = true; loaded = false; lastError = null }
             EVENT_FILE_LOADED -> {
                 loaded = true
                 error = null
@@ -511,8 +536,16 @@ class MpvEngine(context: Context) : MPVLib.EventObserver, MPVLib.LogObserver {
             }
             EVENT_END_FILE -> {
                 // Without FILE_LOADED first, the file never opened: that is an error.
-                if (!loaded) {
-                    error = lastError ?: "mpv could not open this file."
+                // END_FILE of the previous file arrives before START_FILE of the next; ignore that one.
+                if (starting && !loaded) {
+                    val hints = logTail(60).filter { l ->
+                        l.contains("[e]") || l.contains("fail", true) || l.contains("error", true) ||
+                            l.contains("cannot", true) || l.contains("can't", true)
+                    }.takeLast(3)
+                    error = buildString {
+                        append(lastError ?: "mpv could not open this file.")
+                        hints.forEach { append("\n").append(it.take(160)) }
+                    }
                 }
             }
         }

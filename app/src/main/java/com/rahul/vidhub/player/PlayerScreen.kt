@@ -84,6 +84,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -126,6 +127,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -178,7 +181,7 @@ fun PlayerScreen(
     var engineFailure by remember { mutableStateOf<String?>(null) }
     val engine = remember {
         MpvEngine(context).also {
-            runCatching { it.start(softwareDecode = settings.decoderMode == 1, mpvConf = prefs.mpvConf) }
+            runCatching { it.start(decoder = settings.decoderMode, mpvConf = prefs.mpvConf) }
                 .onFailure { e -> engineFailure = "libmpv failed to start: ${e.message ?: e.javaClass.simpleName}" }
         }
     }
@@ -203,6 +206,7 @@ fun PlayerScreen(
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
     var hud by remember { mutableStateOf<Hud?>(null) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var seekTarget by remember { mutableStateOf<Float?>(null) }
     var aspectIndex by remember { mutableIntStateOf(0) }
     var statSections by remember { mutableStateOf<List<Pair<String, List<Pair<String, String>>>>>(emptyList()) }
     var sleepAtMs by remember { mutableStateOf<Long?>(null) }
@@ -456,6 +460,33 @@ fun PlayerScreen(
         }
     }
 
+    // Keep the handle where the user dropped it until mpv has actually arrived there (no jump back).
+    LaunchedEffect(seekTarget) {
+        val t = seekTarget ?: return@LaunchedEffect
+        withTimeoutOrNull(2_000) {
+            snapshotFlow { engine.timePos }.first { kotlin.math.abs(it - t) < 1.0 }
+        }
+        seekTarget = null
+    }
+
+    // Black-screen watchdog: sound is playing but mpv has no video output, so retry in software.
+    LaunchedEffect(engine.loaded, currentKey) {
+        if (!engine.loaded) return@LaunchedEffect
+        delay(2_500)
+        if (engine.loaded && engine.hasVideoTrack() && !engine.videoOutputOk() && settings.decoderMode != 1) {
+            Toast.makeText(context, "No picture from hardware decoding, switching to software", Toast.LENGTH_LONG).show()
+            engine.setString("hwdec", "no")
+            val at = engine.timePos
+            engine.cmd("seek", "%.2f".format(at), "absolute+exact")
+            delay(1_500)
+            if (engine.loaded && !engine.videoOutputOk()) {
+                resolveError = "Video output failed.\n" + engine.logTail(60).filter {
+                    it.contains("[e]") || it.contains("vo", true) || it.contains("gpu", true) || it.contains("fail", true)
+                }.takeLast(4).joinToString("\n") { it.take(160) }
+            }
+        }
+    }
+
     // Auto-hide controls
     LaunchedEffect(controlsVisible, engine.paused, sheet, interaction, engine.error) {
         if (controlsVisible && !engine.paused && sheet == null && engine.error == null) {
@@ -693,7 +724,7 @@ fun PlayerScreen(
                             ) {
                                 val total = max(engine.duration, 0.0)
                                 val seekable = !engine.isLive && total > 0
-                                val shown = dragging ?: engine.timePos.toFloat()
+                                val shown = dragging ?: seekTarget ?: engine.timePos.toFloat()
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         formatDuration((shown * 1000).toLong()),
@@ -706,7 +737,7 @@ fun PlayerScreen(
                                         enabled = seekable,
                                         onChange = { dragging = it; interaction++ },
                                         onFinish = {
-                                            dragging?.let { engine.seekTo(it.toDouble()) }
+                                            dragging?.let { seekTarget = it; engine.seekTo(it.toDouble()) }
                                             dragging = null
                                         },
                                         modifier = Modifier.weight(1f).padding(horizontal = 10.dp)

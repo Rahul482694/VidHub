@@ -613,11 +613,17 @@ private fun PlaybackSheet(
         if (sleepAtMs != null) Text("Timer: $label", style = MaterialTheme.typography.bodySmall)
 
         Section("Decoder")
-        Choices(listOf("Hardware (MediaCodec)", "Software"), if (decoder == 0) "Hardware (MediaCodec)" else "Software") {
-            decoder = if (it.startsWith("Hard")) 0 else 1
+        val decoderNames = listOf("Hardware (copy)", "Software", "Hardware (direct)")
+        Choices(decoderNames, decoderNames[decoder.coerceIn(0, 2)]) {
+            decoder = decoderNames.indexOf(it)
             settings.decoderMode = decoder
-            engine.setString("hwdec", if (decoder == 0) "mediacodec,mediacodec-copy" else "no")
+            engine.setString("hwdec", engine.hwdecFor(decoder))
         }
+        Text(
+            "Copy is the safest. Direct is fastest but can give a black picture on some phones.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Text(
             "Current: ${engine.getString("hwdec-current") ?: "—"}. Reopen the video if the change doesn't show straight away.",
             style = MaterialTheme.typography.bodySmall,

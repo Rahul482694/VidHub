@@ -25,6 +25,18 @@ Material 3 video player for Android. Kotlin, Jetpack Compose, **libmpv** (the mp
 ## Player chrome
 The player overlay is deliberately flat, in the style of VLC and mpv: soft black gradients at the top and bottom edges, 36 dp icons, a 3 dp seek bar, and a single row of tools (lock, speed, aspect, A-B loop, screenshot, rotate). The lock button moved into that row.
 
+## Playback troubleshooting
+- The decoder choice in the Playback sheet has three options: **Hardware (copy)**, the default and the
+  safest; **Software**; and **Hardware (direct)**, the fastest but able to show a black picture on
+  some phones. mpv reports the decoder actually in use underneath the choice.
+- If a file loads with sound but no picture, the app waits 2.5 s, switches to software decoding,
+  seeks back to where you were and says so. If there is still no picture, the error panel lists the
+  matching lines from mpv's own log.
+- mpv writes its log to the app cache, so Console > Log shows the tail even when the in-app buffer
+  is empty, and Copy log copies the last 400 lines.
+- The seek handle stays where you drop it until playback actually arrives there, instead of jumping
+  back for a moment.
+
 ## Subtitles
 Search needs a free Wyzie Subs key: open sub.wyzie.io/redeem, get a key (1,000 requests a day) and paste it in Settings, or straight from the search sheet. Titles are looked up through Stremio's public Cinemeta catalog, because Wyzie works from an IMDb id; series then ask for season and episode.
 
@@ -61,5 +73,5 @@ Because this branch kept its package id, each release here installs over the pre
   decoders come from libmpv itself, not from Media3.
 
 ## Release naming
-Releases step up by one each time: `v1`, `v1.1`, `v1.2`, `v1.3`, `v1.4` and so on, no other words. The
+Releases step up by one each time: `v1`, `v1.1`, `v1.2`, `v1.3`, `v1.4`, `v1.5` and so on, no other words. The
 app's `versionName` matches the tag and `versionCode` goes up by one each time.
