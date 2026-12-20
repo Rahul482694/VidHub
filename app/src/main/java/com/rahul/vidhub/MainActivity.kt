@@ -30,9 +30,14 @@ class MainActivity : ComponentActivity() {
                         vm = vm,
                         settings = settings,
                         onPlay = { item, fromStart ->
-                            startActivity(PlayerActivity.videoIntent(this, item, fromStart))
+                            // The visible (sorted, filtered) list becomes the play queue.
+                            val list = vm.items.value
+                            val i = list.indexOfFirst { it.key == item.key }
+                            val (queue, at) = if (i >= 0) list to i else listOf(item) to 0
+                            startActivity(PlayerActivity.libraryIntent(this, queue, at, fromStart))
                         },
-                        onPlayLink = { url -> startActivity(PlayerActivity.linkIntent(this, url)) }
+                        onPlayLink = { url -> startActivity(PlayerActivity.linkIntent(this, url)) },
+                        onSearch = { q -> startActivity(PlayerActivity.searchIntent(this, q)) }
                     )
                 }
             }

@@ -16,11 +16,20 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.rahul.vidhub"
+        // Its own package id: this variant installs next to the Media3 VidHub instead of
+        // replacing it.
+        applicationId = "com.rahul.vidhub.mpv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "v1.2"
+        versionCode = 4
+        versionName = "v1.3"
+    }
+
+    packaging {
+        jniLibs {
+            // yt-dlp's bundled Python and ffmpeg binaries must exist as real files on disk.
+            useLegacyPackaging = true
+        }
     }
 
     signingConfigs {
@@ -36,8 +45,7 @@ android {
 
     buildTypes {
         debug {
-            // A separate package so a debug build can never clash with the release
-            // app already installed on a phone.
+            // A separate package so a debug build can never clash with the release app.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
             ndk {
@@ -46,7 +54,7 @@ android {
         }
         release {
             isMinifyEnabled = false
-            // Phones only: dropping x86/x86_64 keeps the download around 40 MB.
+            // Phones only: libmpv, FFmpeg and yt-dlp's Python are huge per ABI.
             ndk {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
@@ -90,18 +98,15 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.0")
     ksp("androidx.room:room-compiler:2.8.0")
 
-    // Player. Every Media3 artifact is pinned to the same version (see the
-    // resolution strategy at the bottom of this file) so nothing upgrades a piece of it.
-    implementation("androidx.media3:media3-common:1.11.1")
-    implementation("androidx.media3:media3-datasource:1.11.1")
-    implementation("androidx.media3:media3-exoplayer:1.11.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
-    implementation("androidx.media3:media3-exoplayer-dash:1.11.1")
-    implementation("androidx.media3:media3-ui:1.11.1")
+    // Playback engine: libmpv. This is Jellyfin's repackaging of the mpv-android JNI
+    // library: static MPVLib API, libmpv.so + FFmpeg for arm64-v8a, armeabi-v7a, x86, x86_64.
+    // (io.github.abdallahmehiz:mpv-android-lib 0.2.2 exposes a different, instance-based
+    // is.xyz.mpv.MPV API, so it does not match the calls in mpv/MpvEngine.kt.)
+    implementation("dev.jdtech.mpv:libmpv:0.1.4")
 
-    // FFmpeg software decoders (DTS, TrueHD, AC3/E-AC3, FLAC, Opus, plus H.264/HEVC/VP9/AV1 video).
-    // The first number must match the Media3 version above.
-    implementation("io.github.anilbeesetti:nextlib-media3ext:1.11.1-0.19.0")
+    // yt-dlp for streaming from YouTube and ~1000 other sites (GPL-3.0), plus its FFmpeg build
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     // Thumbnails from video files
     implementation("io.coil-kt.coil3:coil-compose:3.2.0")
@@ -110,22 +115,4 @@ dependencies {
     // Subtitle downloads (OpenSubtitles REST API)
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
-}
-
-// One Media3 version for the whole app: transitive dependencies (NextLib included)
-// can never pull in a different media3-* build.
-configurations.configureEach {
-    resolutionStrategy {
-        force(
-            "androidx.media3:media3-common:1.11.1",
-            "androidx.media3:media3-datasource:1.11.1",
-            "androidx.media3:media3-decoder:1.11.1",
-            "androidx.media3:media3-exoplayer:1.11.1",
-            "androidx.media3:media3-exoplayer-dash:1.11.1",
-            "androidx.media3:media3-exoplayer-hls:1.11.1",
-            "androidx.media3:media3-extractor:1.11.1",
-            "androidx.media3:media3-container:1.11.1",
-            "androidx.media3:media3-ui:1.11.1"
-        )
-    }
 }

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -576,6 +578,25 @@ fun SettingsSheet(settings: UiSettings, prefs: Prefs, onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
             OpenSubtitlesForm(prefs = prefs, onSaved = {})
+
+            SectionLabel("Streaming (yt-dlp)")
+            var maxH by remember { mutableStateOf(prefs.ytMaxHeight) }
+            val heights = listOf(0, 360, 480, 720, 1080, 1440, 2160)
+            Text("Default maximum resolution", style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                heights.forEach { h ->
+                    FilterChip(
+                        selected = maxH == h,
+                        onClick = { maxH = h; prefs.ytMaxHeight = h },
+                        label = { Text(if (h == 0) "Best" else "${h}p") }
+                    )
+                }
+            }
+            Text(
+                "Update yt-dlp from the player's menu (Stream quality and info) when a site stops working.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -585,6 +606,7 @@ fun SettingsSheet(settings: UiSettings, prefs: Prefs, onDismiss: () -> Unit) {
 fun PlayLinkSheet(
     recent: List<String>,
     onPlay: (String) -> Unit,
+    onSearch: (String) -> Unit,
     onRemoveRecent: (String) -> Unit,
     onClearRecent: () -> Unit,
     onDismiss: () -> Unit
@@ -595,7 +617,11 @@ fun PlayLinkSheet(
 
     fun submit(raw: String) {
         val url = normalizeLink(raw)
-        if (url == null) error = "Enter a valid http:// or https:// link" else onPlay(url)
+        when {
+            url != null -> onPlay(url)
+            raw.isNotBlank() && !raw.contains("://") -> onSearch(raw.trim())
+            else -> error = "Enter an http:// or https:// link, or words to search for"
+        }
     }
 
     fun paste() {
@@ -621,8 +647,8 @@ fun PlayLinkSheet(
         ) {
             Text("Play from link", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Paste a direct video link (MP4, MKV, WebM) or a stream (HLS .m3u8, DASH .mpd). " +
-                    "Page links from sites like YouTube won't work.",
+                "Paste a video page (YouTube and about 1,000 other sites via yt-dlp), a direct file " +
+                    "(MP4, MKV, WebM) or a stream (HLS, DASH). Type words instead to search YouTube.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -631,8 +657,8 @@ fun PlayLinkSheet(
                 onValueChange = { text = it; error = null },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Video link") },
-                placeholder = { Text("https://…") },
+                label = { Text("Link or search") },
+                placeholder = { Text("https://… or a search") },
                 leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = { paste() }) {
@@ -641,7 +667,7 @@ fun PlayLinkSheet(
                 },
                 isError = error != null,
                 supportingText = { error?.let { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { submit(text) })
             )
             Button(
@@ -651,7 +677,7 @@ fun PlayLinkSheet(
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Play")
+                Text(if (text.isNotBlank() && normalizeLink(text) == null && !text.contains("://")) "Search" else "Play")
             }
 
             if (recent.isNotEmpty()) {

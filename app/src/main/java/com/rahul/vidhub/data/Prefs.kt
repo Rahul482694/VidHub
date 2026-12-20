@@ -62,7 +62,7 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("stats", false)
         set(v) { sp.edit().putBoolean("stats", v).apply() }
 
-    /** 0 = hardware first, FFmpeg as fallback. 1 = prefer FFmpeg software decoders. */
+    /** 0 = hardware decoding (MediaCodec) with automatic fallback. 1 = software decoding. */
     var decoderMode: Int
         get() = sp.getInt("decoder", 0)
         set(v) { sp.edit().putInt("decoder", v).apply() }
@@ -70,6 +70,35 @@ class Prefs(context: Context) {
     var subScale: Float
         get() = sp.getFloat("sub_scale", 1f)
         set(v) { sp.edit().putFloat("sub_scale", v).apply() }
+
+    /** Contents of mpv.conf (applied at player start). */
+    var mpvConf: String
+        get() = sp.getString("mpv_conf", DEFAULT_CONF) ?: DEFAULT_CONF
+        set(v) { sp.edit().putString("mpv_conf", v).apply() }
+
+    /** yt-dlp quality cap in pixels of height; 0 = best available. */
+    var ytMaxHeight: Int
+        get() = sp.getInt("yt_height", 0)
+        set(v) { sp.edit().putInt("yt_height", v).apply() }
+
+    /** Prefer H.264 streams (hardware decoders handle them best). */
+    var ytPreferAvc: Boolean
+        get() = sp.getBoolean("yt_avc", true)
+        set(v) { sp.edit().putBoolean("yt_avc", v).apply() }
+
+    /** Seconds skipped by the skip buttons and double tap. */
+    var seekStep: Int
+        get() = sp.getInt("seek_step", 10)
+        set(v) { sp.edit().putInt("seek_step", v).apply() }
+
+    var autoNext: Boolean
+        get() = sp.getBoolean("auto_next", true)
+        set(v) { sp.edit().putBoolean("auto_next", v).apply() }
+
+    /** Enter picture-in-picture when leaving the player with Home. */
+    var autoPip: Boolean
+        get() = sp.getBoolean("auto_pip", false)
+        set(v) { sp.edit().putBoolean("auto_pip", v).apply() }
 
     // ---- OpenSubtitles ----
     var osApiKey: String
@@ -100,5 +129,17 @@ class Prefs(context: Context) {
 
     fun removeRecentLink(url: String) {
         recentLinks = recentLinks.filter { it != url }
+    }
+
+    companion object {
+        const val DEFAULT_CONF = """# VidHub mpv.conf  (one option per line, same syntax as desktop mpv)
+# Examples:
+# scale=ewa_lanczossharp
+# deband=yes
+# video-sync=display-resample
+# interpolation=yes
+# tone-mapping=bt.2390
+# sub-font-size=48
+"""
     }
 }

@@ -3,22 +3,18 @@ package com.rahul.vidhub.player
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.graphics.Color as AColor
 import android.media.AudioManager
 import android.net.Uri
-import android.os.SystemClock
-import android.view.LayoutInflater
-import android.view.TextureView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,16 +40,23 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NavigateBefore
+import androidx.compose.material.icons.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,12 +77,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -92,51 +94,37 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.Tracks
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultRenderersFactory
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.CaptionStyleCompat
-import androidx.media3.ui.PlayerView
-import androidx.media3.ui.SubtitleView
-import com.rahul.vidhub.R
 import com.rahul.vidhub.data.AppDb
 import com.rahul.vidhub.data.Prefs
 import com.rahul.vidhub.data.WatchProgress
-import com.rahul.vidhub.subs.SUBTITLE_EXTENSIONS
+import com.rahul.vidhub.mpv.LoadRequest
+import com.rahul.vidhub.mpv.MpvChapter
+import com.rahul.vidhub.mpv.MpvEngine
 import com.rahul.vidhub.subs.SubStore
-import com.rahul.vidhub.subs.SubtitleFiles
-import com.rahul.vidhub.subs.subtitleMime
 import com.rahul.vidhub.ui.GlassSheet
 import com.rahul.vidhub.ui.UiSettings
-import com.rahul.vidhub.ui.displayNameFor
 import com.rahul.vidhub.ui.formatDuration
 import com.rahul.vidhub.ui.glass
 import com.rahul.vidhub.ui.glassSource
-import com.rahul.vidhub.ui.isWebUrl
 import com.rahul.vidhub.ui.rememberGlassState
-import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
+import com.rahul.vidhub.ytdlp.YtDlp
+import com.rahul.vidhub.ytdlp.YtEntry
+import com.rahul.vidhub.ytdlp.YtResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private enum class PlayerSheet { Subtitles, SubSearch, Audio, Speed, Settings, Info }
+internal enum class PlayerSheet {
+    More, Video, Audio, Subtitles, SubStyle, SubSearch, Playback, Chapters, Queue,
+    Stats, Console, Quality, Search, Appearance, Info
+}
 
 private data class Hud(
     val text: String,
@@ -145,148 +133,225 @@ private data class Hud(
     val id: Long = System.nanoTime()
 )
 
-private val RESIZE_MODES = listOf(
-    AspectRatioFrameLayout.RESIZE_MODE_FIT to "Fit",
-    AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Crop",
-    AspectRatioFrameLayout.RESIZE_MODE_FILL to "Stretch"
-)
+private val ASPECTS = listOf("Fit", "Crop", "Stretch", "16:9", "4:3", "21:9", "1:1")
 
-private fun describeError(e: PlaybackException): String = when (e.errorCode) {
-    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
-    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
-        "Couldn't reach the server. Check your connection and try again."
-
-    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
-        "The server refused this link. It may have expired or need a login."
-
-    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND ->
-        "The video file wasn't found."
-
-    PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
-    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-    PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
-    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
-        "This link isn't a playable video or stream. Use a direct video link (MP4, MKV, WebM, HLS or DASH)."
-
-    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
-    PlaybackException.ERROR_CODE_DECODING_FAILED,
-    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
-    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
-        "This device can't decode this video format."
-
-    else -> "Playback failed (${e.errorCodeName})."
+/** Applies one of the [ASPECTS] to mpv. */
+internal fun applyAspect(engine: MpvEngine, index: Int) {
+    engine.setBool("keepaspect", true)
+    engine.setDouble("panscan", 0.0)
+    engine.setString("video-aspect-override", "no")
+    when (ASPECTS[index]) {
+        "Crop" -> engine.setDouble("panscan", 1.0)
+        "Stretch" -> engine.setBool("keepaspect", false)
+        "16:9", "4:3", "21:9", "1:1" -> engine.setString("video-aspect-override", ASPECTS[index])
+    }
 }
 
-@OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(
     activity: ComponentActivity,
     settings: UiSettings,
-    uri: Uri,
-    fileName: String,
+    initialQueue: List<QueueItem>,
+    startIndex: Int,
     fromStart: Boolean,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val key = remember(uri) { uri.toString() }
-    val isWeb = remember(uri) { isWebUrl(uri) }
     val dao = remember { AppDb.get(context).progress() }
     val subStore = remember { SubStore(context) }
     val prefs = remember { Prefs(context) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val colors = MaterialTheme.colorScheme
-
     val glass = rememberGlassState()
-    val tweaks = remember { VideoTweaks() }
-    val stats = remember { StatsCollector() }
+    val inPip by PlayerState.inPip
 
-    val exo = remember {
-        // Hardware decoders first; FFmpeg is the fallback (or the first choice if the user picked that).
-        val mode = if (settings.decoderMode == 1) {
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
-        } else {
-            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+    // ---- Engine ----
+    var engineFailure by remember { mutableStateOf<String?>(null) }
+    val engine = remember {
+        MpvEngine(context).also {
+            runCatching { it.start(softwareDecode = settings.decoderMode == 1, mpvConf = prefs.mpvConf) }
+                .onFailure { e -> engineFailure = "libmpv failed to start: ${e.message ?: e.javaClass.simpleName}" }
         }
-        val renderers = NextRenderersFactory(context)
-            .setExtensionRendererMode(mode)
-            .setEnableDecoderFallback(true)
-        ExoPlayer.Builder(context, renderers)
-            .setSeekBackIncrementMs(10_000)
-            .setSeekForwardIncrementMs(10_000)
-            .setHandleAudioBecomingNoisy(true)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                true
-            )
-            .build()
     }
 
-    var isPlaying by remember { mutableStateOf(false) }
-    var buffering by remember { mutableStateOf(true) }
-    var ended by remember { mutableStateOf(false) }
-    var isLive by remember { mutableStateOf(false) }
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
+    // ---- Queue + what is playing ----
+    var queue by remember { mutableStateOf(initialQueue) }
+    var index by remember { mutableIntStateOf(startIndex) }
+    var title by remember { mutableStateOf(initialQueue.getOrNull(startIndex)?.title.orEmpty()) }
+    var currentKey by remember { mutableStateOf(initialQueue.getOrNull(startIndex)?.source.orEmpty()) }
+    var yt by remember { mutableStateOf<YtResult.Video?>(null) }
+    var ytLabel by remember { mutableStateOf<String?>(null) }
+    var ytHeight by remember { mutableIntStateOf(prefs.ytMaxHeight) }
+    var resolving by remember { mutableStateOf(false) }
+    var resolveError by remember { mutableStateOf<String?>(null) }
+    var searchTitle by remember { mutableStateOf("Results") }
+    var searchResults by remember { mutableStateOf<List<YtEntry>>(emptyList()) }
+
+    // ---- UI state ----
     var controlsVisible by remember { mutableStateOf(true) }
     var interaction by remember { mutableIntStateOf(0) }
-    var speed by remember { mutableFloatStateOf(1f) }
-    var resizeIndex by remember { mutableIntStateOf(0) }
-    var tracks by remember { mutableStateOf(Tracks.EMPTY) }
+    var locked by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
     var hud by remember { mutableStateOf<Hud?>(null) }
-    var errorText by remember { mutableStateOf<String?>(null) }
     var dragging by remember { mutableStateOf<Float?>(null) }
-    var extraSubs by remember { mutableStateOf(subStore.list(key)) }
-    var loopA by remember { mutableStateOf<Long?>(null) }
-    var loopB by remember { mutableStateOf<Long?>(null) }
-    var playerView by remember { mutableStateOf<PlayerView?>(null) }
-    var statSections by remember { mutableStateOf<List<StatSection>>(emptyList()) }
+    var aspectIndex by remember { mutableIntStateOf(0) }
+    var statSections by remember { mutableStateOf<List<Pair<String, List<Pair<String, String>>>>>(emptyList()) }
+    var sleepAtMs by remember { mutableStateOf<Long?>(null) }
+    var sleepAtEnd by remember { mutableStateOf(false) }
+    var boosting by remember { mutableStateOf(false) }
+    var extraSubs by remember { mutableStateOf(subStore.list(currentKey)) }
 
-    // ---- Media item (with any subtitle files saved for this video) ----
-    fun buildItem(subs: List<String>): MediaItem {
-        val path = key.lowercase().substringBefore('?')
-        val mime = when {
-            isWeb && path.endsWith(".m3u8") -> MimeTypes.APPLICATION_M3U8
-            isWeb && path.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
-            else -> null
-        }
-        val language = prefs.subLang.substringBefore(',').trim().ifBlank { null }
-        val configs = subs.mapIndexed { i, p ->
-            MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(File(p)))
-                .setMimeType(subtitleMime(p))
-                .setLanguage(language)
-                .setLabel("Subtitle ${i + 1}")
-                .setSelectionFlags(if (i == subs.lastIndex) C.SELECTION_FLAG_DEFAULT else 0)
-                .build()
-        }
-        return MediaItem.Builder()
-            .setUri(uri)
-            .apply { if (mime != null) setMimeType(mime) }
-            .setSubtitleConfigurations(configs)
-            .build()
+    val seekStep = prefs.seekStep.coerceAtLeast(1)
+    val chaptersShown: List<MpvChapter> = engine.chapters.ifEmpty {
+        yt?.chapters?.map { MpvChapter(it.title, it.startSec) } ?: emptyList()
     }
 
-    // ---- Progress saving ----
+    // ---- Progress ----
     fun saveProgress(finished: Boolean = false) {
-        if (isLive) return
-        val reported = exo.duration
-        val total = if (reported != C.TIME_UNSET && reported > 0) reported else duration
-        if (total <= 0) return
-        val pos = exo.currentPosition.coerceIn(0L, total)
-        val watched = finished || pos >= total * 0.92
+        if (currentKey.isBlank() || engine.isLive) return
+        val totalMs = (engine.duration * 1000).toLong()
+        if (totalMs <= 0 || !engine.loaded) return
+        val posMs = (engine.timePos * 1000).toLong().coerceIn(0L, totalMs)
+        val watched = finished || posMs >= totalMs * 0.92
         val entry = WatchProgress(
-            videoKey = key,
-            positionMs = if (watched) 0L else pos,
-            durationMs = total,
+            videoKey = currentKey,
+            positionMs = if (watched) 0L else posMs,
+            durationMs = totalMs,
             lastPlayed = System.currentTimeMillis(),
             watched = watched
         )
-        // Not tied to the composition, so it still completes while the screen is closing.
         CoroutineScope(Dispatchers.IO).launch { dao.upsert(entry) }
+    }
+
+    // ---- Loading ----
+    suspend fun resumeFor(key: String, ignore: Boolean): Double {
+        if (ignore) return 0.0
+        val saved = dao.get(key) ?: return 0.0
+        val ok = !saved.watched && saved.positionMs > 5_000 &&
+            (saved.durationMs <= 0 || saved.positionMs < saved.durationMs * 0.95)
+        return if (ok) saved.positionMs / 1000.0 else 0.0
+    }
+
+    suspend fun loadYt(v: YtResult.Video, height: Int, startSec: Double) {
+        val plan = YtDlp.plan(v, height, prefs.ytPreferAvc)
+        ytLabel = plan.label
+        val langs = prefs.subLang.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        val autoSubs = v.subs.filter { !it.auto && langs.any { l -> it.lang.lowercase().startsWith(l) } }
+            .take(2).map { (it.name) to it.url }
+        engine.load(
+            LoadRequest(
+                url = plan.videoUrl,
+                startSec = startSec,
+                title = v.title,
+                audioUrl = plan.audioUrl,
+                subtitleFiles = subStore.list(currentKey),
+                subtitleUrls = autoSubs,
+                headers = plan.headers
+            )
+        )
+    }
+
+    fun playIndex(i: Int, ignoreResume: Boolean = false) {
+        val item = queue.getOrNull(i) ?: return
+        saveProgress()
+        index = i
+        title = item.title
+        currentKey = item.source
+        extraSubs = subStore.list(item.source)
+        yt = null
+        ytLabel = null
+        resolveError = null
+        engine.error = null
+        scope.launch {
+            val src = item.source
+            when {
+                src.startsWith("content:") || src.startsWith("file:") -> {
+                    val path = withContext(Dispatchers.IO) { engine.pathFor(Uri.parse(src)) }
+                    engine.load(
+                        LoadRequest(
+                            url = path,
+                            startSec = resumeFor(src, ignoreResume),
+                            title = item.title,
+                            subtitleFiles = subStore.list(src)
+                        )
+                    )
+                }
+
+                src.startsWith("ytsearch") -> {
+                    resolving = true
+                    try {
+                        val r = YtDlp.resolve(context, src)
+                        if (r is YtResult.Playlist) {
+                            searchTitle = "Results for “${item.title}”"
+                            searchResults = r.entries
+                            sheet = PlayerSheet.Search
+                        }
+                    } catch (e: Exception) {
+                        resolveError = e.message?.lines()?.lastOrNull { it.isNotBlank() } ?: "Search failed."
+                    }
+                    resolving = false
+                }
+
+                isDirectMediaLink(src) -> {
+                    prefs.addRecentLink(src)
+                    engine.load(LoadRequest(src, resumeFor(src, ignoreResume), item.title, subtitleFiles = subStore.list(src)))
+                }
+
+                else -> {
+                    prefs.addRecentLink(src)
+                    resolving = true
+                    try {
+                        when (val r = YtDlp.resolve(context, src)) {
+                            is YtResult.Video -> {
+                                yt = r
+                                title = r.title
+                                loadYt(r, ytHeight, resumeFor(src, ignoreResume))
+                            }
+
+                            is YtResult.Playlist -> {
+                                if (r.entries.isEmpty()) {
+                                    resolveError = "That playlist is empty."
+                                } else {
+                                    queue = r.entries.map { QueueItem(it.pageUrl, it.title) }
+                                    searchTitle = r.title
+                                    searchResults = r.entries
+                                    sheet = PlayerSheet.Search
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        // Not a site yt-dlp knows: let mpv try the link directly.
+                        val why = e.message?.lines()?.lastOrNull { it.isNotBlank() }
+                        engine.load(LoadRequest(src, resumeFor(src, ignoreResume), item.title, subtitleFiles = subStore.list(src)))
+                        resolveError = null
+                        if (why != null) {
+                            Toast.makeText(context, "yt-dlp: ${why.take(90)} — trying the link directly", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    resolving = false
+                }
+            }
+        }
+    }
+
+    fun changeQuality(height: Int) {
+        val v = yt ?: return
+        ytHeight = height
+        prefs.ytMaxHeight = height
+        val at = engine.timePos
+        scope.launch { loadYt(v, height, at) }
+    }
+
+    fun playEntry(entry: YtEntry) {
+        val list = if (searchResults.isNotEmpty()) searchResults else listOf(entry)
+        queue = list.map { QueueItem(it.pageUrl, it.title) }
+        playIndex(list.indexOf(entry).coerceAtLeast(0), ignoreResume = false)
+    }
+
+    fun nextItem() { if (index < queue.lastIndex) playIndex(index + 1) }
+    fun prevItem() {
+        if (engine.timePos > 5.0 || index == 0) engine.seekTo(0.0) else playIndex(index - 1)
     }
 
     // ---- Brightness / volume ----
@@ -298,173 +363,94 @@ fun PlayerScreen(
     var brightness by remember {
         mutableFloatStateOf(activity.window.attributes.screenBrightness.let { if (it < 0f) 0.5f else it })
     }
-
     fun adjustBrightness(delta: Float) {
         brightness = (brightness + delta).coerceIn(0.02f, 1f)
         activity.window.attributes = activity.window.attributes.apply { screenBrightness = brightness }
         hud = Hud("Brightness ${(brightness * 100).roundToInt()}%", Icons.Rounded.BrightnessMedium, brightness)
     }
-
     fun adjustVolume(delta: Float) {
         volume = (volume + delta).coerceIn(0f, 1f)
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, (volume * maxVolume).roundToInt(), 0)
         hud = Hud("Volume ${(volume * 100).roundToInt()}%", Icons.AutoMirrored.Rounded.VolumeUp, volume)
     }
 
-    // ---- Subtitles ----
-    fun attachSubtitle(path: String) {
-        subStore.add(key, path)
-        extraSubs = subStore.list(key)
-        val pos = exo.currentPosition
-        val wasPlaying = exo.playWhenReady
-        exo.setMediaItem(buildItem(extraSubs), pos)
-        exo.prepare()
-        exo.playWhenReady = wasPlaying
-        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            .build()
-        sheet = null
-        Toast.makeText(context, "Subtitles added", Toast.LENGTH_SHORT).show()
-    }
+    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
 
-    val pickSubtitle = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
-        if (picked != null) {
-            scope.launch {
-                val path = withContext(Dispatchers.IO) {
-                    runCatching {
-                        val bytes = context.contentResolver.openInputStream(picked)!!.use { it.readBytes() }
-                        val ext = displayNameFor(context, picked).substringAfterLast('.', "").lowercase()
-                            .takeIf { it in SUBTITLE_EXTENSIONS } ?: "srt"
-                        SubtitleFiles.save(context, key, bytes, ext)
-                    }.getOrNull()
-                }
-                if (path != null) {
-                    attachSubtitle(path)
-                } else {
-                    Toast.makeText(context, "Couldn't read that subtitle file", Toast.LENGTH_SHORT).show()
-                }
-            }
+    fun screenshot(mode: String) {
+        scope.launch {
+            val name = withContext(Dispatchers.IO) { engine.screenshot(mode) }
+            toast(if (name != null) "Saved to Pictures/VidHub" else "No video frame to capture yet")
         }
     }
 
-    // ---- Listeners first, so decoder events are not missed ----
-    DisposableEffect(exo) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
-
-            override fun onPlaybackStateChanged(state: Int) {
-                buffering = state == Player.STATE_BUFFERING
-                ended = state == Player.STATE_ENDED
-                if (state == Player.STATE_READY) errorText = null
-                if (state == Player.STATE_ENDED) {
-                    controlsVisible = true
-                    saveProgress(finished = true)
-                }
-            }
-
-            override fun onTracksChanged(t: Tracks) { tracks = t }
-
-            override fun onPlayerError(error: PlaybackException) {
-                errorText = describeError(error)
+    // ---- Start / stop ----
+    DisposableEffect(Unit) {
+        PlayerState.autoPip = prefs.autoPip
+        engine.onEof = {
+            activity.runOnUiThread {
+                saveProgress(finished = true)
                 controlsVisible = true
+                if (sleepAtEnd) {
+                    sleepAtEnd = false
+                    engine.pause()
+                } else if (prefs.autoNext && index < queue.lastIndex) {
+                    playIndex(index + 1)
+                }
             }
         }
-        exo.addListener(listener)
-        exo.addAnalyticsListener(stats)
-        onDispose {
-            exo.removeListener(listener)
-            exo.removeAnalyticsListener(stats)
+        if (engineFailure == null) {
+            engine.setDouble("sub-scale", settings.subScale.toDouble())
+            playIndex(index, ignoreResume = fromStart)
         }
-    }
-
-    // ---- Player setup ----
-    LaunchedEffect(Unit) {
-        if (isWeb) prefs.addRecentLink(key)
-        val saved = if (fromStart) null else dao.get(key)
-        exo.setMediaItem(buildItem(extraSubs))
-        val resumeAt = saved?.takeIf {
-            !it.watched && it.positionMs > 5_000 &&
-                (it.durationMs <= 0 || it.positionMs < it.durationMs * 0.95)
-        }?.positionMs
-        if (resumeAt != null) {
-            exo.seekTo(resumeAt)
-            Toast.makeText(context, "Resuming from ${formatDuration(resumeAt)}", Toast.LENGTH_SHORT).show()
-        }
-        exo.prepare()
-        exo.playWhenReady = true
+        onDispose { }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                exo.pause()
+            if (event == Lifecycle.Event.ON_STOP) {
+                engine.pause()
                 saveProgress()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            engine.onEof = null
             saveProgress()
-            exo.release()
+            engine.destroy()
         }
     }
 
-    // Position poll (+ A-B loop). Polls faster while a loop is active so it ends close to B.
-    LaunchedEffect(exo) {
-        while (true) {
-            position = exo.currentPosition
-            val d = exo.duration
-            if (d != C.TIME_UNSET && d > 0) duration = d
-            isLive = exo.isCurrentMediaItemLive
-            val a = loopA
-            val b = loopB
-            if (a != null && b != null && position >= b) exo.seekTo(a)
-            delay(if (a != null && b != null) 40L else 250L)
-        }
-    }
-    LaunchedEffect(exo) {
+    LaunchedEffect(Unit) {
         while (true) {
             delay(5_000)
-            if (exo.isPlaying) saveProgress()
+            if (!engine.paused) saveProgress()
         }
     }
 
-    // Stats refresh (overlay or info sheet open)
+    // Sleep timer
+    LaunchedEffect(sleepAtMs) {
+        val at = sleepAtMs ?: return@LaunchedEffect
+        while (System.currentTimeMillis() < at) delay(1_000)
+        engine.pause()
+        sleepAtMs = null
+        toast("Sleep timer: paused")
+    }
+
+    // Stats overlay / sheet refresh
     LaunchedEffect(settings.statsOverlay, sheet) {
-        if (settings.statsOverlay || sheet == PlayerSheet.Info) {
-            var lastRendered = 0L
-            var lastTime = SystemClock.elapsedRealtime()
-            var fps = 0f
+        if (settings.statsOverlay || sheet == PlayerSheet.Stats) {
             while (true) {
-                val counters = exo.videoDecoderCounters
-                counters?.ensureUpdated()
-                val now = SystemClock.elapsedRealtime()
-                val rendered = counters?.renderedOutputBufferCount?.toLong() ?: 0L
-                if (now - lastTime >= 1000) {
-                    fps = (rendered - lastRendered) * 1000f / (now - lastTime)
-                    lastRendered = rendered
-                    lastTime = now
-                }
-                statSections = buildStats(exo, stats, fileName, isWeb, fps)
-                delay(500)
-            }
-        }
-    }
-
-    // Keep the glass blur in step with the playing video while the panels are on screen.
-    LaunchedEffect(settings.glass, controlsVisible, isPlaying, settings.statsOverlay) {
-        if (settings.glass && isPlaying && (controlsVisible || settings.statsOverlay)) {
-            while (true) {
-                withFrameNanos { }
-                glass.bump()
+                statSections = withContext(Dispatchers.IO) { engine.statSections() }
+                delay(1000)
             }
         }
     }
 
     // Auto-hide controls
-    LaunchedEffect(controlsVisible, isPlaying, sheet, interaction, errorText) {
-        if (controlsVisible && isPlaying && sheet == null && errorText == null) {
+    LaunchedEffect(controlsVisible, engine.paused, sheet, interaction, engine.error) {
+        if (controlsVisible && !engine.paused && sheet == null && engine.error == null) {
             delay(3_500)
             controlsVisible = false
         }
@@ -480,109 +466,132 @@ fun PlayerScreen(
     val scrim = Brush.verticalGradient(
         listOf(colors.scrim.copy(alpha = 0.45f), Color.Transparent, colors.scrim.copy(alpha = 0.55f))
     )
+    val showUi = controlsVisible && !inPip
+    val errorText = engineFailure ?: engine.error ?: resolveError
 
-    // Explicit content color: this activity has no Surface above it, so without this the text
-    // and icons on the glass panels would fall back to black.
     CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            // The video and the gesture layer are the backdrop the glass panels blur.
-            Box(Modifier.fillMaxSize().glassSource(glass)) {
-                AndroidView(
-                    factory = { ctx ->
-                        (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
-                            player = exo
-                            subtitleView?.apply {
-                                setStyle(
-                                    CaptionStyleCompat(
-                                        AColor.WHITE, AColor.TRANSPARENT, AColor.TRANSPARENT,
-                                        CaptionStyleCompat.EDGE_TYPE_OUTLINE, AColor.BLACK, null
-                                    )
-                                )
-                                setBottomPaddingFraction(0.08f)
-                            }
-                            playerView = this
-                        }
-                    },
-                    update = { pv ->
-                        pv.resizeMode = RESIZE_MODES[resizeIndex].first
-                        pv.subtitleView?.setFractionalTextSize(
-                            SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * settings.subScale
-                        )
-                        (pv.videoSurfaceView as? TextureView)?.setLayerPaint(tweaks.paint())
-                    },
-                    modifier = Modifier.fillMaxSize()
-                )
+            MpvSurface(engine, Modifier.fillMaxSize())
 
-                // Tap = toggle controls, double tap = seek, vertical drag = brightness / volume
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = {
-                                    controlsVisible = !controlsVisible
-                                    interaction++
-                                },
-                                onDoubleTap = { offset ->
-                                    if (!isLive) {
-                                        if (offset.x < size.width / 2f) {
-                                            exo.seekBack()
-                                            hud = Hud("−10 s", Icons.Rounded.FastRewind)
-                                        } else {
-                                            exo.seekForward()
-                                            hud = Hud("+10 s", Icons.Rounded.FastForward)
-                                        }
+            // Gesture layer (also the glass backdrop; the video lives on its own surface layer below)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .glassSource(glass)
+                    .pointerInput(locked) {
+                        detectTapGestures(
+                            onTap = {
+                                controlsVisible = !controlsVisible
+                                interaction++
+                            },
+                            onDoubleTap = { offset ->
+                                if (!locked && !engine.isLive) {
+                                    if (offset.x < size.width / 2f) {
+                                        engine.seekBy(-seekStep.toDouble())
+                                        hud = Hud("−$seekStep s", Icons.Rounded.FastRewind)
+                                    } else {
+                                        engine.seekBy(seekStep.toDouble())
+                                        hud = Hud("+$seekStep s", Icons.Rounded.FastForward)
                                     }
                                 }
-                            )
-                        }
-                        .pointerInput(Unit) {
-                            var leftSide = true
-                            detectVerticalDragGestures(
-                                onDragStart = { offset -> leftSide = offset.x < size.width / 2f },
-                                onVerticalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val delta = -dragAmount / size.height * 1.3f
-                                    if (leftSide) adjustBrightness(delta) else adjustVolume(delta)
+                            },
+                            onLongPress = {
+                                if (!locked) {
+                                    boosting = true
+                                    engine.setSpeed(2.0)
+                                    hud = Hud("2× speed", Icons.Rounded.Speed)
                                 }
-                            )
-                        }
-                )
-            }
+                            },
+                            onPress = {
+                                tryAwaitRelease()
+                                if (boosting) {
+                                    boosting = false
+                                    engine.setSpeed(1.0)
+                                }
+                            }
+                        )
+                    }
+                    .pointerInput(locked) {
+                        if (locked) return@pointerInput
+                        var leftSide = true
+                        detectVerticalDragGestures(
+                            onDragStart = { offset -> leftSide = offset.x < size.width / 2f },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                val delta = -dragAmount / size.height * 1.3f
+                                if (leftSide) adjustBrightness(delta) else adjustVolume(delta)
+                            }
+                        )
+                    }
+                    .pointerInput(locked) {
+                        if (locked) return@pointerInput
+                        var target = 0.0
+                        detectHorizontalDragGestures(
+                            onDragStart = { target = engine.timePos },
+                            onHorizontalDrag = { change, amount ->
+                                change.consume()
+                                if (!engine.isLive) {
+                                    target = (target + amount / size.width * 90.0)
+                                        .coerceIn(0.0, max(engine.duration, 1.0))
+                                    hud = Hud(formatDuration((target * 1000).toLong()), Icons.Rounded.FastForward)
+                                }
+                            },
+                            onDragEnd = { if (!engine.isLive) engine.seekTo(target) }
+                        )
+                    }
+            )
 
-            if (buffering && !controlsVisible && errorText == null) {
+            if ((engine.pausedForCache || resolving) && !showUi && errorText == null) {
                 CircularProgressIndicator(Modifier.align(Alignment.Center))
             }
 
             // mpv-style stats overlay
-            if (settings.statsOverlay && statSections.isNotEmpty()) {
+            if (settings.statsOverlay && statSections.isNotEmpty() && !inPip) {
                 Box(
                     Modifier
                         .align(Alignment.TopStart)
                         .displayCutoutPadding()
-                        .padding(top = if (controlsVisible) 96.dp else 12.dp, start = 12.dp)
+                        .padding(top = if (showUi) 96.dp else 12.dp, start = 12.dp)
                         .widthIn(max = 380.dp)
                         .glass(glass, RoundedCornerShape(16.dp))
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = statSections.joinToString("\n\n") { it.toText() },
+                        text = statSections.joinToString("\n\n") { (name, rows) ->
+                            name.uppercase() + "\n" + rows.joinToString("\n") { "${it.first}: ${it.second}" }
+                        },
                         color = colors.onSurface,
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp
                     )
                 }
             }
 
+            // Locked: only a small unlock button
+            if (locked && !inPip) {
+                AnimatedVisibility(
+                    visible = controlsVisible,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier.align(Alignment.CenterStart).displayCutoutPadding().padding(16.dp)
+                ) {
+                    Box(Modifier.glass(glass, CircleShape)) {
+                        IconButton(onClick = { locked = false; toast("Controls unlocked") }) {
+                            Icon(Icons.Rounded.Lock, contentDescription = "Unlock controls")
+                        }
+                    }
+                }
+            }
+
             AnimatedVisibility(
-                visible = controlsVisible,
+                visible = showUi && !locked,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(Modifier.fillMaxSize().background(scrim).displayCutoutPadding()) {
-                    // Top: back + title + tool buttons, each a glass panel
+                    // Top bar
                     Row(
                         Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -600,17 +609,22 @@ fun PlayerScreen(
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             Text(
-                                fileName,
+                                engine.mediaTitle.ifBlank { title },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                when {
-                                    isLive -> "Live stream"
-                                    isWeb -> "Streaming · ${uri.host.orEmpty()}"
-                                    else -> "On this device"
+                                buildString {
+                                    when {
+                                        resolving -> append("Resolving with yt-dlp…")
+                                        engine.isLive -> append("Live stream")
+                                        yt != null -> append("yt-dlp · ${ytLabel ?: "auto"}")
+                                        currentKey.startsWith("http") -> append("Streaming")
+                                        else -> append("On this device")
+                                    }
+                                    if (queue.size > 1) append(" · ${index + 1}/${queue.size}")
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.onSurfaceVariant,
@@ -622,7 +636,7 @@ fun PlayerScreen(
                                 Icon(Icons.Rounded.Subtitles, contentDescription = "Subtitles")
                             }
                             IconButton(onClick = { sheet = PlayerSheet.Audio; interaction++ }) {
-                                Icon(Icons.Rounded.Audiotrack, contentDescription = "Audio track")
+                                Icon(Icons.Rounded.Audiotrack, contentDescription = "Audio")
                             }
                             IconButton(onClick = { settings.statsOverlay = !settings.statsOverlay; interaction++ }) {
                                 Icon(
@@ -631,37 +645,45 @@ fun PlayerScreen(
                                     tint = if (settings.statsOverlay) colors.primary else colors.onSurface
                                 )
                             }
-                            IconButton(onClick = { sheet = PlayerSheet.Settings; interaction++ }) {
-                                Icon(Icons.Rounded.Tune, contentDescription = "Player settings")
+                            IconButton(onClick = { sheet = PlayerSheet.More; interaction++ }) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "All settings")
                             }
                         }
                     }
 
-                    // Center: transport controls
+                    // Transport
                     Row(
                         Modifier.align(Alignment.Center),
-                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (!isLive) {
+                        if (queue.size > 1) {
+                            Box(Modifier.size(52.dp).glass(glass, CircleShape), contentAlignment = Alignment.Center) {
+                                IconButton(onClick = { prevItem(); interaction++ }) {
+                                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous")
+                                }
+                            }
+                        }
+                        if (!engine.isLive) {
                             Box(Modifier.size(60.dp).glass(glass, CircleShape), contentAlignment = Alignment.Center) {
-                                IconButton(onClick = { exo.seekBack(); interaction++ }) {
-                                    Icon(Icons.Rounded.Replay10, contentDescription = "Back 10 seconds", modifier = Modifier.size(28.dp))
+                                IconButton(onClick = { engine.seekBy(-seekStep.toDouble()); interaction++ }) {
+                                    Icon(Icons.Rounded.Replay10, contentDescription = "Back", modifier = Modifier.size(28.dp))
                                 }
                             }
                         }
                         FilledIconButton(
                             onClick = {
                                 interaction++
-                                when {
-                                    ended -> { exo.seekTo(0); exo.play() }
-                                    isPlaying -> exo.pause()
-                                    else -> exo.play()
+                                if (engine.eofReached) {
+                                    engine.seekTo(0.0)
+                                    engine.play()
+                                } else {
+                                    engine.togglePause()
                                 }
                             },
                             modifier = Modifier.size(80.dp)
                         ) {
-                            if (buffering && errorText == null) {
+                            if ((engine.pausedForCache || resolving) && errorText == null) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(36.dp),
                                     strokeWidth = 3.dp,
@@ -670,25 +692,32 @@ fun PlayerScreen(
                             } else {
                                 Icon(
                                     when {
-                                        ended -> Icons.Rounded.Replay
-                                        isPlaying -> Icons.Rounded.Pause
+                                        engine.eofReached -> Icons.Rounded.Replay
+                                        !engine.paused -> Icons.Rounded.Pause
                                         else -> Icons.Rounded.PlayArrow
                                     },
-                                    contentDescription = if (isPlaying) "Pause" else "Play",
+                                    contentDescription = "Play or pause",
                                     modifier = Modifier.size(44.dp)
                                 )
                             }
                         }
-                        if (!isLive) {
+                        if (!engine.isLive) {
                             Box(Modifier.size(60.dp).glass(glass, CircleShape), contentAlignment = Alignment.Center) {
-                                IconButton(onClick = { exo.seekForward(); interaction++ }) {
-                                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward 10 seconds", modifier = Modifier.size(28.dp))
+                                IconButton(onClick = { engine.seekBy(seekStep.toDouble()); interaction++ }) {
+                                    Icon(Icons.Rounded.Forward10, contentDescription = "Forward", modifier = Modifier.size(28.dp))
+                                }
+                            }
+                        }
+                        if (queue.size > 1) {
+                            Box(Modifier.size(52.dp).glass(glass, CircleShape), contentAlignment = Alignment.Center) {
+                                IconButton(onClick = { nextItem(); interaction++ }) {
+                                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next")
                                 }
                             }
                         }
                     }
 
-                    // Bottom: seek bar + quick tools in one glass panel
+                    // Bottom: seek bar + tools
                     Column(
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -697,101 +726,110 @@ fun PlayerScreen(
                             .glass(glass, RoundedCornerShape(28.dp))
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        val seekable = !isLive && duration > 0
-                        val shown = dragging ?: position.toFloat()
+                        val total = max(engine.duration, 0.0)
+                        val seekable = !engine.isLive && total > 0
+                        val shown = dragging ?: engine.timePos.toFloat()
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                formatDuration(shown.toLong()),
+                                formatDuration((shown * 1000).toLong()),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.onSurface
                             )
                             Slider(
-                                value = shown.coerceIn(0f, max(duration.toFloat(), 1f)),
+                                value = shown.coerceIn(0f, max(total.toFloat(), 1f)),
                                 onValueChange = { dragging = it; interaction++ },
                                 onValueChangeFinished = {
-                                    dragging?.let { exo.seekTo(it.toLong()) }
+                                    dragging?.let { engine.seekTo(it.toDouble()) }
                                     dragging = null
                                 },
-                                valueRange = 0f..max(duration.toFloat(), 1f),
+                                valueRange = 0f..max(total.toFloat(), 1f),
                                 enabled = seekable,
                                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
                             )
                             Text(
-                                if (isLive) "LIVE" else formatDuration(duration),
+                                if (engine.isLive) "LIVE" else formatDuration((total * 1000).toLong()),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = colors.onSurface
                             )
                         }
+                        val currentChapter = chaptersShown.lastOrNull { it.timeSec <= engine.timePos + 0.25 }
+                        if (currentChapter != null) {
+                            Text(
+                                currentChapter.title,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Row(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             AssistChip(
-                                onClick = { sheet = PlayerSheet.Speed; interaction++ },
-                                label = { Text(speedLabel(speed)) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
+                                onClick = { sheet = PlayerSheet.Playback; interaction++ },
+                                label = { Text(speedLabel(engine.speed)) },
+                                leadingIcon = { Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp)) }
                             )
                             AssistChip(
                                 onClick = {
-                                    resizeIndex = (resizeIndex + 1) % RESIZE_MODES.size
-                                    hud = Hud(RESIZE_MODES[resizeIndex].second, Icons.Rounded.AspectRatio)
+                                    aspectIndex = (aspectIndex + 1) % ASPECTS.size
+                                    applyAspect(engine, aspectIndex)
+                                    hud = Hud(ASPECTS[aspectIndex], Icons.Rounded.AspectRatio)
                                     interaction++
                                 },
-                                label = { Text(RESIZE_MODES[resizeIndex].second) },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.AspectRatio, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
+                                label = { Text(ASPECTS[aspectIndex]) },
+                                leadingIcon = { Icon(Icons.Rounded.AspectRatio, null, Modifier.size(18.dp)) }
                             )
-                            // A-B loop: tap once for A, again for B, again to clear (like mpv's `l` key)
+                            // A-B loop, done by mpv itself: A, then B, then clear
                             AssistChip(
                                 onClick = {
-                                    val a = loopA
-                                    val b = loopB
+                                    val a = engine.loopA
+                                    val b = engine.loopB
                                     when {
-                                        a == null -> {
-                                            loopA = exo.currentPosition
-                                            hud = Hud("Loop A set", Icons.Rounded.Repeat)
-                                        }
-                                        b == null -> {
-                                            if (exo.currentPosition > a + 500) {
-                                                loopB = exo.currentPosition
-                                                hud = Hud("Looping A–B", Icons.Rounded.Repeat)
-                                            }
-                                        }
-                                        else -> {
-                                            loopA = null
-                                            loopB = null
-                                            hud = Hud("Loop cleared", Icons.Rounded.Repeat)
-                                        }
+                                        a == null -> { engine.loopSetA(); hud = Hud("Loop A set", Icons.Rounded.Repeat) }
+                                        b == null -> { engine.loopSetB(); hud = Hud("Looping A–B", Icons.Rounded.Repeat) }
+                                        else -> { engine.loopClear(); hud = Hud("Loop cleared", Icons.Rounded.Repeat) }
                                     }
                                     interaction++
                                 },
-                                enabled = !isLive,
+                                enabled = !engine.isLive,
                                 label = {
-                                    val a = loopA
-                                    val b = loopB
+                                    val a = engine.loopA
+                                    val b = engine.loopB
                                     Text(
                                         when {
                                             a == null -> "A–B"
-                                            b == null -> "A ${formatDuration(a)}"
-                                            else -> "${formatDuration(a)}–${formatDuration(b)}"
+                                            b == null -> "A ${formatDuration((a * 1000).toLong())}"
+                                            else -> "${formatDuration((a * 1000).toLong())}–${formatDuration((b * 1000).toLong())}"
                                         }
                                     )
                                 },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
+                                leadingIcon = { Icon(Icons.Rounded.Repeat, null, Modifier.size(18.dp)) }
                             )
-                            Spacer(Modifier.weight(1f))
+                            IconButton(onClick = { engine.frameBackStep(); interaction++ }) {
+                                Icon(Icons.Rounded.NavigateBefore, contentDescription = "Previous frame")
+                            }
+                            IconButton(onClick = { engine.frameStep(); interaction++ }) {
+                                Icon(Icons.Rounded.NavigateNext, contentDescription = "Next frame")
+                            }
                             IconButton(onClick = {
-                                val msg = saveScreenshot(context, playerView, exo.videoSize)
-                                Toast.makeText(context, msg ?: "No video frame to capture yet", Toast.LENGTH_SHORT).show()
+                                engine.setLoopFile(!engine.loopFile)
+                                hud = Hud(if (engine.loopFile) "Loop off" else "Loop on", Icons.Rounded.RepeatOne)
                                 interaction++
                             }) {
+                                Icon(
+                                    Icons.Rounded.RepeatOne,
+                                    contentDescription = "Loop file",
+                                    tint = if (engine.loopFile) colors.primary else colors.onSurface
+                                )
+                            }
+                            IconButton(onClick = { screenshot("video"); interaction++ }) {
                                 Icon(Icons.Rounded.CameraAlt, contentDescription = "Screenshot")
+                            }
+                            IconButton(onClick = { locked = true; controlsVisible = false }) {
+                                Icon(Icons.Rounded.LockOpen, contentDescription = "Lock controls")
                             }
                             IconButton(onClick = {
                                 activity.requestedOrientation = if (isLandscape) {
@@ -825,18 +863,15 @@ fun PlayerScreen(
                     }
                     h.fraction?.let {
                         Spacer(Modifier.size(6.dp))
-                        LinearProgressIndicator(
-                            progress = { it },
-                            modifier = Modifier.widthIn(min = 120.dp)
-                        )
+                        LinearProgressIndicator(progress = { it }, modifier = Modifier.widthIn(min = 120.dp))
                     }
                 }
             }
 
-            // Playback error card (same M3 error colors as the rest of the app)
+            // Error card
             errorText?.let { message ->
                 Surface(
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 420.dp),
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp).widthIn(max = 460.dp),
                     shape = RoundedCornerShape(28.dp),
                     color = colors.errorContainer,
                     contentColor = colors.onErrorContainer
@@ -847,14 +882,13 @@ fun PlayerScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(Icons.Rounded.ErrorOutline, contentDescription = null, modifier = Modifier.size(36.dp))
-                        Text(message, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+                        Text(message, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             OutlinedButton(onClick = onBack) { Text("Back") }
-                            Button(onClick = {
-                                errorText = null
-                                exo.prepare()
-                                exo.playWhenReady = true
-                            }) { Text("Retry") }
+                            OutlinedButton(onClick = { sheet = PlayerSheet.Console }) { Text("Log") }
+                            if (engineFailure == null) {
+                                Button(onClick = { playIndex(index) }) { Text("Retry") }
+                            }
                         }
                     }
                 }
@@ -862,69 +896,47 @@ fun PlayerScreen(
         }
     }
 
-    // ---- Sheets (same glass sheet as the library) ----
+    // ---- Sheets ----
     sheet?.let { current ->
         GlassSheet(onDismiss = { sheet = null }) {
-            when (current) {
-                PlayerSheet.Subtitles -> SubtitleMenu(
-                    options = trackOptions(tracks, C.TRACK_TYPE_TEXT),
-                    onOff = { exo.disableTrackType(C.TRACK_TYPE_TEXT); sheet = null },
-                    onSelect = { exo.selectTrack(it); sheet = null },
-                    onLoadLocal = { pickSubtitle.launch(arrayOf("*/*")) },
-                    onSearchOnline = { sheet = PlayerSheet.SubSearch }
-                )
-
-                PlayerSheet.SubSearch -> SubtitleSearchSheet(
-                    videoKey = key,
-                    fileName = fileName,
-                    videoUri = uri,
-                    isWeb = isWeb,
-                    prefs = prefs,
-                    onDownloaded = { attachSubtitle(it) }
-                )
-
-                PlayerSheet.Audio -> AudioMenu(
-                    options = trackOptions(tracks, C.TRACK_TYPE_AUDIO),
-                    onSelect = { exo.selectTrack(it); sheet = null }
-                )
-
-                PlayerSheet.Speed -> SpeedMenu(
-                    current = speed,
-                    onSelect = {
-                        speed = it
-                        exo.setPlaybackSpeed(it)
-                        sheet = null
-                    }
-                )
-
-                PlayerSheet.Settings -> PlayerSettingsContent(
-                    settings = settings,
-                    tweaks = tweaks,
-                    speed = speed,
-                    onSpeed = {
-                        speed = it
-                        exo.setPlaybackSpeed(it)
-                    },
-                    loopA = loopA,
-                    loopB = loopB,
-                    onLoopA = { loopA = exo.currentPosition; loopB = null },
-                    onLoopB = {
-                        val a = loopA
-                        if (a != null && exo.currentPosition > a + 500) loopB = exo.currentPosition
-                    },
-                    onLoopClear = { loopA = null; loopB = null },
-                    resizeLabels = RESIZE_MODES.map { it.second },
-                    resizeIndex = resizeIndex,
-                    onResize = { resizeIndex = it },
-                    onScreenshot = {
-                        val msg = saveScreenshot(context, playerView, exo.videoSize)
-                        Toast.makeText(context, msg ?: "No video frame to capture yet", Toast.LENGTH_SHORT).show()
-                    },
-                    onFullInfo = { sheet = PlayerSheet.Info }
-                )
-
-                PlayerSheet.Info -> PlayerInfoContent(sections = statSections, tracks = tracks)
-            }
+            PlayerSheetContent(
+                current = current,
+                engine = engine,
+                settings = settings,
+                prefs = prefs,
+                subStore = subStore,
+                currentKey = currentKey,
+                title = title,
+                yt = yt,
+                ytHeight = ytHeight,
+                chapters = chaptersShown,
+                queue = queue,
+                index = index,
+                searchTitle = searchTitle,
+                searchResults = searchResults,
+                statSections = statSections,
+                aspectLabels = ASPECTS,
+                aspectIndex = aspectIndex,
+                sleepAtMs = sleepAtMs,
+                sleepAtEnd = sleepAtEnd,
+                onOpen = { sheet = it },
+                onClose = { sheet = null },
+                onAspect = { aspectIndex = it; applyAspect(engine, it) },
+                onQuality = { changeQuality(it) },
+                onPlayIndex = { playIndex(it) },
+                onPlayEntry = { sheet = null; playEntry(it) },
+                onSleep = { minutes, atEnd ->
+                    sleepAtMs = minutes?.let { System.currentTimeMillis() + it * 60_000L }
+                    sleepAtEnd = atEnd
+                },
+                onScreenshot = { screenshot(it) },
+                onSubAdded = { path -> subStore.add(currentKey, path); extraSubs = subStore.list(currentKey); engine.addSubtitle(path); sheet = null },
+                onPip = { (activity as? PlayerActivity)?.enterPip() },
+                onLock = { locked = true; controlsVisible = false; sheet = null }
+            )
         }
     }
 }
+
+internal fun speedLabel(s: Double): String =
+    if (s == s.toInt().toDouble()) "${s.toInt()}×" else "${"%.2f".format(s).trimEnd('0').trimEnd('.')}×"

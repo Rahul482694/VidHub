@@ -50,17 +50,19 @@ jobs:
           ls -l app/build/outputs/apk/release app/build/outputs/apk/debug
           sha256sum app/build/outputs/apk/release/*.apk app/build/outputs/apk/debug/*.apk
 
-      - name: Check every Media3 artifact resolved to 1.11.1
+      - name: Check the playback stack
         run: |
           set -euo pipefail
           ./gradlew -q --no-daemon :app:dependencies --configuration releaseRuntimeClasspath > deps.txt
-          grep -oE "androidx\.media3:media3-[a-z0-9-]+:[0-9][^ ]*" deps.txt \
-            | sed -E 's/.*(androidx\.media3:media3-[a-z0-9-]+):([0-9][^ ]*)/\1 \2/' \
-            | sort -u | tee media3-versions.txt
-          if grep -vE " 1\.11\.1$" media3-versions.txt | grep -q .; then
-            echo "::error::A Media3 artifact resolved to a version other than 1.11.1"
+          echo "--- libmpv and yt-dlp"
+          grep -oE "(dev\.jdtech\.mpv:libmpv|io\.github\.junkfood02\.youtubedl-android:[a-z0-9-]+):[0-9][^ ]*" deps.txt \
+            | sort -u | tee playback-stack.txt
+          if grep -q "androidx.media3" deps.txt; then
+            echo "::error::This is the libmpv variant, so no Media3 artifact should be on the classpath."
+            grep "androidx.media3" deps.txt | sort -u
             exit 1
           fi
+          echo "no Media3 on the classpath, as expected for the libmpv variant"
 
       - name: Inspect the release APK
         run: |

@@ -1,7 +1,6 @@
 package com.rahul.vidhub.subs
 
 import android.content.Context
-import androidx.media3.common.MimeTypes
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -18,13 +17,6 @@ fun ByteArray.toUtf8Text(): String {
     } catch (e: CharacterCodingException) {
         String(this, Charset.forName("windows-1252"))
     }
-}
-
-fun subtitleMime(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
-    "vtt" -> MimeTypes.TEXT_VTT
-    "ass", "ssa" -> MimeTypes.TEXT_SSA
-    "ttml", "xml", "dfxp" -> MimeTypes.APPLICATION_TTML
-    else -> MimeTypes.APPLICATION_SUBRIP
 }
 
 val SUBTITLE_EXTENSIONS = listOf("srt", "vtt", "ass", "ssa", "ttml", "xml", "dfxp")

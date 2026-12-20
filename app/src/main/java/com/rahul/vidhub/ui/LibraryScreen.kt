@@ -91,7 +91,8 @@ fun LibraryScreen(
     vm: LibraryViewModel,
     settings: UiSettings,
     onPlay: (VideoItem, Boolean) -> Unit,
-    onPlayLink: (String) -> Unit
+    onPlayLink: (String) -> Unit,
+    onSearch: (String) -> Unit
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -432,6 +433,10 @@ fun LibraryScreen(
                 showLink = false
                 vm.addRecent(url)
                 onPlayLink(url)
+            },
+            onSearch = { q ->
+                showLink = false
+                onSearch(q)
             },
             onRemoveRecent = vm::removeRecent,
             onClearRecent = vm::clearRecents,

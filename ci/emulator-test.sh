@@ -3,7 +3,7 @@
 # launches it and keeps a screenshot plus the log as evidence.
 set -uo pipefail
 
-PKG=${PKG:-com.rahul.vidhub.debug}
+PKG=${PKG:-com.rahul.vidhub.mpv.debug}
 APK=${APK:-apks/debug/app-debug.apk}
 OUT=${OUT:-emulator-evidence}
 mkdir -p "$OUT"
