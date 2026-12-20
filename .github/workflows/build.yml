@@ -149,6 +149,7 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          EMULATOR_RESULT: ${{ needs.emulator.result }}
         run: |
           set -euo pipefail
           RELEASE_APK=apks/release/app-release.apk
@@ -156,12 +157,18 @@ jobs:
           SHA=$(sha256sum "$RELEASE_APK" | cut -d' ' -f1)
           cp "$RELEASE_APK" "VidHub-$GITHUB_REF_NAME.apk"
           cp "$DEBUG_APK" "VidHub-$GITHUB_REF_NAME-debug.apk"
+          # Only claim an emulator run when the emulator job actually ran and passed.
+          case "${EMULATOR_RESULT:-}" in
+            success) EMULATOR_NOTE="Smoke-tested on an Android 10 (API 29) emulator." ;;
+            skipped) EMULATOR_NOTE="No emulator run for this build." ;;
+            *)       EMULATOR_NOTE="Emulator smoke test result: ${EMULATOR_RESULT:-unknown}." ;;
+          esac
           {
             echo "Signed release build of VidHub."
             echo
             echo "- Version: $GITHUB_REF_NAME"
             echo "- Release APK sha256: \`$SHA\`"
-            echo "- Built from commit \`$GITHUB_SHA\` and smoke-tested on an Android 14 (API 34) emulator."
+            echo "- Built from commit \`$GITHUB_SHA\`. $EMULATOR_NOTE"
             echo
             echo "Install the release APK with \`adb install -r VidHub-$GITHUB_REF_NAME.apk\`, or open it on the phone."
             echo "The debug APK is only for testing; it installs as a separate, debug-signed build."
